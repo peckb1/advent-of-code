@@ -32,27 +32,30 @@ class Day03 @Inject constructor(
   }
 
   fun partTwo(filename: String) = generatorFactory.forFile(filename).read { lines: Sequence<String> ->
-    val forest = mutableListOf<String>()
-
-    lines.forEach { line -> forest.add(line.trim()) }
+    val forest = mutableListOf<CharArray>().apply {
+      lines.forEach { line -> add(line.toCharArray()) }
+    }
 
     var counts = 0
 
-    forest.forEachIndexed { y, row ->
-      row.forEachIndexed { x, c ->
+    forest.forEachIndexed { y1, row ->
+      row.forEachIndexed { x1, c ->
         if (c == '#') {
-          val maxDistanceToWall = max(forest.size - y - 1, row.length - x - 1)
-          (maxDistanceToWall downTo 1).forEach { firstLeg ->
-            (0..maxDistanceToWall).forEach { secondLeg ->
-              val twoIndicies = y + secondLeg to x + firstLeg
-              val threeIndicies = twoIndicies.first + firstLeg to twoIndicies.second - secondLeg
-              val fourIndicies = threeIndicies.first - secondLeg to threeIndicies.second - firstLeg
+          val maxDistanceToWall = max(forest.size - y1 - 1, row.size - x1 - 1)
+          (maxDistanceToWall downTo 1).forEach { firstWalk ->
+            (0..maxDistanceToWall).forEach { secondWalk ->
+              val y2 = y1 + secondWalk
+              val x2 = x1 + firstWalk
 
-              val twoIsTree = twoIndicies.first in forest.indices && twoIndicies.second in forest[0].indices && forest[twoIndicies.first][twoIndicies.second] == '#'
-              val threeIsTree = threeIndicies.first in forest.indices && threeIndicies.second in forest[0].indices && forest[threeIndicies.first][threeIndicies.second] == '#'
-              val fourIsTree = fourIndicies.first in forest.indices && fourIndicies.second in forest[0].indices && forest[fourIndicies.first][fourIndicies.second] == '#'
+              val y3 = y2 + firstWalk
+              val x3 = x2 - secondWalk
 
-              if (twoIsTree && threeIsTree && fourIsTree) {
+              val y4 = y3 - secondWalk
+              val x4 = x3 - firstWalk
+
+              if (x2 in forest[0].indices && y3 in forest.indices && x4 in forest[0].indices &&
+                forest[y2][x2] == '#' && forest[y3][x3] == '#' && forest[y4][x4] == '#'
+              ) {
                 counts++
               }
             }
