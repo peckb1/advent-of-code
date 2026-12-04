@@ -1,0 +1,1 @@
+## [Day 4: Perilous Pier](https://adventofcode.com/2026/day/4)
