@@ -42,9 +42,9 @@ class Day05 @Inject constructor(
     if (pressesRemaining == 0) return
 
     val currentDisplayCount = availableDisplays.size
-    val baseForRun = availableDisplays.toList()
+    val currentButtons = availableDisplays.toList()
 
-    baseForRun.forEach {
+    currentButtons.forEach {
       var displayToEdit = it
       buttons.forEach { press ->
         val newDisplay: Long = when (press) {
