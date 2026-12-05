@@ -42,25 +42,20 @@ class Day05 @Inject constructor(
     if (pressesRemaining == 0) return
 
     val currentDisplayCount = availableDisplays.size
-    val currentButtons = availableDisplays.toList()
+    val currentDisplays = availableDisplays.toList()
 
-    currentButtons.forEach {
-      var displayToEdit = it
+    currentDisplays.forEach { previousDisplay ->
       buttons.forEach { press ->
         val newDisplay: Long = when (press) {
-          is Append   -> displayToEdit * 10L + press.number
-          is Divide   -> displayToEdit / press.number
-          is Multiply -> displayToEdit * press.number
-          is Replace  -> displayToEdit.toString().replace(press.original, press.new).toLong()
-          Backspace   -> displayToEdit / 10L
-          Octal       -> displayToEdit.toString(8).toLong()
+          is Append   -> previousDisplay * 10L + press.number
+          is Divide   -> previousDisplay / press.number
+          is Multiply -> previousDisplay * press.number
+          is Replace  -> previousDisplay.toString().replace(press.original, press.new).toLong()
+          Backspace   -> previousDisplay / 10L
+          Octal       -> previousDisplay.toString(8).toLong()
         }
         
-        if (newDisplay.toString().length <= lengthCap) {
-          availableDisplays.add(newDisplay)
-        } else {
-          displayToEdit = it
-        }
+        if (newDisplay.toString().length <= lengthCap) availableDisplays.add(newDisplay)
       }
     }
 
