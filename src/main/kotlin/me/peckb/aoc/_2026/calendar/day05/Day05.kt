@@ -1,5 +1,11 @@
 package me.peckb.aoc._2026.calendar.day05
 
+import me.peckb.aoc._2026.calendar.day05.Button.Append
+import me.peckb.aoc._2026.calendar.day05.Button.Backspace
+import me.peckb.aoc._2026.calendar.day05.Button.Divide
+import me.peckb.aoc._2026.calendar.day05.Button.Multiply
+import me.peckb.aoc._2026.calendar.day05.Button.Octal
+import me.peckb.aoc._2026.calendar.day05.Button.Replace
 import javax.inject.Inject
 import me.peckb.aoc.generators.InputGenerator.InputGeneratorFactory
 import me.peckb.aoc.generators.PermutationGenerator
@@ -11,25 +17,25 @@ class Day05 @Inject constructor(
 ) {
   fun partOne(filename: String) = generatorFactory.forFile(filename).readOne { buttonLine ->
     val buttons = parseButtons(buttonLine).toTypedArray()
-    val availableDisplays = mutableSetOf("0")
+    val availableDisplays = mutableSetOf(0L)
 
     pressButton(buttons, availableDisplays, pressesRemaining = 3)
 
-    availableDisplays.sumOf { it.toLong() }
+    availableDisplays.sumOf { it }
   }
 
   fun partTwo(filename: String) = generatorFactory.forFile(filename).readOne { buttonLine ->
     val buttons = parseButtons(buttonLine).toTypedArray()
-    val availableDisplays = mutableSetOf("0")
+    val availableDisplays = mutableSetOf(0L)
 
     pressButton(buttons, availableDisplays, pressesRemaining = Int.MAX_VALUE, lengthCap = 4)
 
-    availableDisplays.sumOf { it.toLong() }
+    availableDisplays.sumOf { it }
   }
 
   private tailrec fun pressButton(
     buttons: Array<Button>,
-    availableDisplays: MutableSet<String>,
+    availableDisplays: MutableSet<Long>,
     pressesRemaining: Int,
     lengthCap: Int = Int.MAX_VALUE
   ) {
@@ -37,18 +43,20 @@ class Day05 @Inject constructor(
 
     val currentDisplayCount = availableDisplays.size
     val baseForRun = availableDisplays.toList()
+
     baseForRun.forEach {
       var displayToEdit = it
       buttons.forEach { press ->
-        val newDisplay = when (press) {
-          is Button.Append -> { if (displayToEdit == "0") { press.number.toString() } else { displayToEdit + press.number } }
-          Button.Backspace -> (displayToEdit.dropLast(1)).let { display -> display.ifEmpty { "0" } }
-          is Button.Divide -> (displayToEdit.toLong() / press.number).toString()
-          is Button.Multiply -> (displayToEdit.toLong() * press.number).toString()
-          Button.Octal -> (displayToEdit.toLong().toString(8))
-          is Button.Replace -> (displayToEdit.replace(press.original, press.new))
+        val newDisplay: Long = when (press) {
+          is Append   -> displayToEdit * 10L + press.number
+          is Divide   -> displayToEdit / press.number
+          is Multiply -> displayToEdit * press.number
+          is Replace  -> displayToEdit.toString().replace(press.original, press.new).toLong()
+          Backspace   -> displayToEdit / 10L
+          Octal       -> displayToEdit.toString(8).toLong()
         }
-        if (newDisplay.length <= lengthCap) {
+        
+        if (newDisplay.toString().length <= lengthCap) {
           availableDisplays.add(newDisplay)
         } else {
           displayToEdit = it
@@ -64,16 +72,16 @@ class Day05 @Inject constructor(
   private fun parseButtons(buttonLine: String) : List<Button> {
     return buttonLine.split(" ").map { buttonString ->
       when {
-        buttonString.contains("*") -> Button.Multiply(buttonString.substring(2, buttonString.lastIndex).toInt())
-        buttonString.contains("/") -> Button.Divide(buttonString.substring(2, buttonString.lastIndex).toInt())
+        buttonString.contains("*") -> Multiply(buttonString.substring(2, buttonString.lastIndex).toInt())
+        buttonString.contains("/") -> Divide(buttonString.substring(2, buttonString.lastIndex).toInt())
         buttonString.contains("->") -> {
           val (original, new) = buttonString.substring(1, buttonString.lastIndex).split("->")
-          Button.Replace(original, new)
+          Replace(original, new)
         }
-        buttonString.contains("oct") -> Button.Octal
-        buttonString.contains("bksp") -> Button.Backspace
+        buttonString.contains("oct") -> Octal
+        buttonString.contains("bksp") -> Backspace
 
-        else -> Button.Append(buttonString.substring(1, buttonString.lastIndex).toInt())
+        else -> Append(buttonString.substring(1, buttonString.lastIndex).toInt())
       }
     }
   }
