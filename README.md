@@ -173,7 +173,10 @@ as the value which passed the given day/phase combination
 * Day 17 Another good example of how powerful Z3 can really be.
 
 #### 2025
-* Day 05 My solution is O(n^3), but due to the size of the input runs ~20ms faster than the better solution of using sorted ranges (the sorting takes the time) 
+* Day 05 My solution is O(n^3), but due to the size of the input runs ~20ms faster than the better solution of using sorted ranges (the sorting takes the time)
+
+#### 2026
+* Day 06 There is probably a better way to "flatten" out a connection graph into a 2D grid that can be rotated, but it was fun to come up with one regardless.
 
 ## Takeaways
 
