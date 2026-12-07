@@ -25,23 +25,23 @@ class Day07 @Inject constructor(
     Context().use { ctx ->
       val solver = ctx.mkSolver()
 
+      // constants
       val TWO = ctx.mkReal(2)
 
+      // == methods
       infix fun RealExpr.equalTo(t: Int) = ctx.mkEq(this, ctx.mkReal(t))
-
       infix fun RealExpr.equalTo(t: ArithExpr<RealSort>) = ctx.mkEq(this, t)
-
       infix fun ArithExpr<RealSort>.equalTo(t: ArithExpr<RealSort>) = ctx.mkEq(this, t)
 
+      // + methods
       operator fun ArithExpr<RealSort>.plus(t: RatNum) = ctx.mkAdd(this, t)
-
       operator fun ArithExpr<RealSort>.plus(t: RealExpr) = ctx.mkAdd(this, t)
-
       operator fun RealExpr.plus(t: Int) = ctx.mkAdd(this, ctx.mkReal(t))
 
+      // * methods
       operator fun RealExpr.times(t: RatNum) = ctx.mkMul(this, t)
 
-
+      // helper for making all the variables
       val vars = mutableMapOf<String, Pair<RealExpr, RealExpr>>()
       fun getVars(id: String): Pair<RealExpr, RealExpr> {
         return vars.getOrPut(id) {
