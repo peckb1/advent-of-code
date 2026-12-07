@@ -68,7 +68,6 @@ class Day07 @Inject constructor(
             val (x1, y1) = getVars(location.startId)
             val (x2, y2) = getVars(location.endId)
 
-            // Midpoint: 2 * X = X1 + X2
             solver.add(x * TWO equalTo x1 + x2)
             solver.add(y * TWO equalTo y1 + y2)
           }
