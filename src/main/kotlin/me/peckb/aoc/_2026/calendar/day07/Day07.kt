@@ -52,27 +52,31 @@ class Day07 @Inject constructor(
         }
       }
 
-      locations.forEach { location ->
-        when (location) {
-          is Exact -> {
-            val (x, y) = getVars(location.id)
-            solver.add(x equalTo location.x)
-            solver.add(y equalTo location.y)
-          }
-          is Relative -> {
-            val (x, y) = getVars(location.id)
-            val (refX, refY) = getVars(location.sourceId)
+      with(solver) {
+        locations.forEach { location ->
+          when (location) {
+            is Exact -> {
+              val (x, y) = getVars(location.id)
+              add(x equalTo location.x)
+              add(y equalTo location.y)
+            }
 
-            solver.add(x equalTo refX + location.dx)
-            solver.add(y equalTo refY + location.dy)
-          }
-          is Between -> {
-            val (x, y) = getVars(location.id)
-            val (x1, y1) = getVars(location.startId)
-            val (x2, y2) = getVars(location.endId)
+            is Relative -> {
+              val (x, y) = getVars(location.id)
+              val (refX, refY) = getVars(location.sourceId)
 
-            solver.add(x * TWO equalTo x1 + x2)
-            solver.add(y * TWO equalTo y1 + y2)
+              add(x equalTo refX + location.dx)
+              add(y equalTo refY + location.dy)
+            }
+
+            is Between -> {
+              val (x, y) = getVars(location.id)
+              val (x1, y1) = getVars(location.startId)
+              val (x2, y2) = getVars(location.endId)
+
+              add(x * TWO equalTo x1 + x2)
+              add(y * TWO equalTo y1 + y2)
+            }
           }
         }
       }
