@@ -6,6 +6,9 @@ import com.microsoft.z3.RatNum
 import com.microsoft.z3.RealExpr
 import com.microsoft.z3.RealSort
 import com.microsoft.z3.Status
+import me.peckb.aoc._2026.calendar.day07.Location.Between
+import me.peckb.aoc._2026.calendar.day07.Location.Exact
+import me.peckb.aoc._2026.calendar.day07.Location.Relative
 import javax.inject.Inject
 import me.peckb.aoc.generators.InputGenerator.InputGeneratorFactory
 import kotlin.sequences.forEach
@@ -51,19 +54,19 @@ class Day07 @Inject constructor(
 
       locations.forEach { location ->
         when (location) {
-          is Location.Exact -> {
+          is Exact -> {
             val (x, y) = getVars(location.id)
             solver.add(x equalTo location.x)
             solver.add(y equalTo location.y)
           }
-          is Location.Relative -> {
+          is Relative -> {
             val (x, y) = getVars(location.id)
             val (refX, refY) = getVars(location.sourceId)
 
             solver.add(x equalTo refX + location.dx)
             solver.add(y equalTo refY + location.dy)
           }
-          is Location.Between -> {
+          is Between -> {
             val (x, y) = getVars(location.id)
             val (x1, y1) = getVars(location.startId)
             val (x2, y2) = getVars(location.endId)
@@ -90,7 +93,7 @@ class Day07 @Inject constructor(
       val data = line.split(" is at ")
       val id = data[0]
       val (y, x) = data[1].split(",").map(String::toInt)
-      Location.Exact(id, x, y)
+      Exact(id, x, y)
 
     } else if (line.contains("from")) {
       val data01 = line.split(" from ")
@@ -98,13 +101,13 @@ class Day07 @Inject constructor(
       val id = data02[0]
       val (dy, dx) = data02[1].split(",").map(String::toInt)
       val source = data01[1]
-      Location.Relative(id, dx,  dy, source)
+      Relative(id, dx,  dy, source)
 
     } else if (line.contains("between")) {
       val data01 = line.split(" is between ")
       val id = data01[0]
       val (startId, endId) = data01[1].split(" and ")
-      Location.Between(id, startId, endId)
+      Between(id, startId, endId)
 
     } else {
       throw IllegalArgumentException("Unknown location information $line")
