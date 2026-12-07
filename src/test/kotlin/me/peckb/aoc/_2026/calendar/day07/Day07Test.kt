@@ -18,12 +18,12 @@ internal class Day07Test {
 
   @Test
   fun testDay07PartOne() {
-    assertEquals("(17140, 14715)", day07.partOne(DAY_07))
+    assertEquals("17140,14715", day07.partOne(DAY_07))
   }
 
   @Test
   fun testDay07PartTwo() {
-    assertEquals(-1, day07.partTwo(DAY_07))
+    assertEquals("13744,12365", day07.partTwo(DAY_07))
   }
 
   companion object {
