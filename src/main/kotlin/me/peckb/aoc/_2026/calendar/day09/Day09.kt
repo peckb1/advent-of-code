@@ -81,37 +81,43 @@ class Day09 @Inject constructor(
 
     grid.forEachIndexed yLoop@{ y, row ->
       row.forEachIndexed xLoop@{ x, ch ->
-        if (ch != '.') return@xLoop
-        if (foundTraces.contains(y to x)) return@xLoop
+        if (ch == '.') foundTraces.add(y to x)
 
-        // find grouping
-        val group = mutableSetOf<Pair<Int, Int>>()
-        val toMark = mutableListOf(y to x)
-        while (toMark.isNotEmpty()) {
-          val next = toMark.removeFirst()
-          group.add(next)
-
-          listOf(
-            -1 to  0,
-             0 to  1,
-             1 to  0,
-             0 to -1
-          ).forEach { (dy, dx) ->
-            val (y1, x1) = (next.first + dy) to (next.second + dx)
-            grid.get(y1, x1).also {
-              if (it == '.' && !group.contains(y1 to x1)) {
-                toMark.add(y1 to x1)
-              }
-            }
-          }
-        }
-
-        if (fillGroup(grid, group)) {
-          foundTraces.addAll(group)
-        } else {
-          throw IllegalStateException("Unable too find Mapping for group $group")
-        }
+//        if (ch != '.') return@xLoop
+//        if (foundTraces.contains(y to x)) return@xLoop
+//
+//        // find grouping
+//        val group = mutableSetOf<Pair<Int, Int>>()
+//        val toMark = mutableListOf(y to x)
+//        while (toMark.isNotEmpty()) {
+//          val next = toMark.removeFirst()
+//          group.add(next)
+//
+//          listOf(
+//            -1 to  0,
+//             0 to  1,
+//             1 to  0,
+//             0 to -1
+//          ).forEach { (dy, dx) ->
+//            val (y1, x1) = (next.first + dy) to (next.second + dx)
+//            grid.get(y1, x1).also {
+//              if (it == '.' && !group.contains(y1 to x1)) {
+//                toMark.add(y1 to x1)
+//              }
+//            }
+//          }
+//        }
+//
+//        if (fillGroup(grid, group)) {
+//          foundTraces.addAll(group)
+//        } else {
+//          throw IllegalStateException("Unable too find Mapping for group $group")
+//        }
       }
+    }
+
+    if (!fillGroup(grid, foundTraces)) {
+      throw IllegalStateException("Unable too find Mapping")
     }
   }
 
@@ -121,7 +127,57 @@ class Day09 @Inject constructor(
     spacesFilled: MutableSet<Pair<Int, Int>> = mutableSetOf()
   ) : Boolean {
     val itemsNotFilled = group - spacesFilled
-    if (itemsNotFilled.isEmpty()) return true
+    if (itemsNotFilled.isEmpty()) {
+      println("About to check")
+      printGrid(grid)
+      println()
+      var stop = false
+      var first :Pair<Int, Int> = Pair(-1, -1)
+      grid.forEachIndexed yLoop@{ y, row ->
+        if (stop) return@yLoop
+
+        row.forEachIndexed xLoop@{ x, ch ->
+          if (ch != '#') {
+            first = y to x
+            stop = true
+            return@yLoop
+          }
+        }
+      }
+
+      val itemsChecked = mutableSetOf<Pair<Int, Int>>(first)
+      // grab a random neighbor to start
+      val (startY, startX) = first
+      val u = (startY - 1 to startX).takeIf { (y1, x1) -> val u = grid.get(y1, x1); u == '|' || u == 'F' || u == '7' }
+      val r = (startY to startX + 1).takeIf { (y1, x1) -> val r = grid.get(y1, x1); r == '-' || r == '7' || r == 'J' }
+      val d = (startY + 1 to startX).takeIf { (y1, x1) -> val d = grid.get(y1, x1); d == '|' || d == 'J' || d == 'L' }
+      val l = (startY to startX - 1).takeIf { (y1, x1) -> val l = grid.get(y1, x1); l == '-' || l == 'L' || l == 'F' }
+
+      val neighbors = listOfNotNull(u, r, d, l)
+      if (neighbors.size != 2) throw IllegalStateException("Too many neighbors")
+      var previous = first
+      var next = neighbors.first()
+
+      // now keep going taking the neighbor that wasn't "next" before until we hit "first"
+      do {
+        itemsChecked.add(next)
+        val (nextY, nextX) = next
+        val u = (nextY - 1 to nextX).takeIf { (y1, x1) -> val u = grid.get(y1, x1); u == '|' || u == 'F' || u == '7' }
+        val r = (nextY to nextX + 1).takeIf { (y1, x1) -> val r = grid.get(y1, x1); r == '-' || r == '7' || r == 'J' }
+        val d = (nextY + 1 to nextX).takeIf { (y1, x1) -> val d = grid.get(y1, x1); d == '|' || d == 'J' || d == 'L' }
+        val l = (nextY to nextX - 1).takeIf { (y1, x1) -> val l = grid.get(y1, x1); l == '-' || l == 'L' || l == 'F' }
+
+        val neighbors = listOfNotNull(u, r, d, l).filterNot { it == previous }
+        if (neighbors.size != 1) {
+          throw IllegalStateException("Too many neighbors??")
+        }
+        previous = next
+        next = neighbors.first()
+      } while(next != first)
+
+      // we hit a loop - make sure it contains every item
+      return (group - itemsChecked).isEmpty()
+    }
 
     val (y, x) = itemsNotFilled.first()
 
