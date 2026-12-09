@@ -128,9 +128,6 @@ class Day09 @Inject constructor(
   ) : Boolean {
     val itemsNotFilled = group - spacesFilled
     if (itemsNotFilled.isEmpty()) {
-      println("About to check")
-      printGrid(grid)
-      println()
       var stop = false
       var first :Pair<Int, Int> = Pair(-1, -1)
       grid.forEachIndexed yLoop@{ y, row ->
@@ -208,13 +205,55 @@ class Day09 @Inject constructor(
     return options.any { option ->
       grid[y][x] = option
       spacesFilled.add(y to x)
-      val result = fillGroup(grid, group, spacesFilled)
+      val result = !hasBadLoop(y to x, grid, group) && fillGroup(grid, group, spacesFilled)
       if (!result) {
         spacesFilled.remove(y to x)
         grid[y][x] = '.'
       }
       result
     }
+  }
+
+  private fun hasBadLoop(
+    option: Pair<Int, Int>,
+    grid: List<MutableList<Char>>,
+    group: MutableSet<Pair<Int, Int>>,
+  ): Boolean {
+
+    val itemsChecked = mutableSetOf<Pair<Int, Int>>(option)
+    // grab a random neighbor to start
+    val (startY, startX) = option
+    val u = (startY - 1 to startX).takeIf { (y1, x1) -> val u = grid.get(y1, x1); u == '|' || u == 'F' || u == '7' }
+    val r = (startY to startX + 1).takeIf { (y1, x1) -> val r = grid.get(y1, x1); r == '-' || r == '7' || r == 'J' }
+    val d = (startY + 1 to startX).takeIf { (y1, x1) -> val d = grid.get(y1, x1); d == '|' || d == 'J' || d == 'L' }
+    val l = (startY to startX - 1).takeIf { (y1, x1) -> val l = grid.get(y1, x1); l == '-' || l == 'L' || l == 'F' }
+
+    val neighbors = listOfNotNull(u, r, d, l)
+    if (neighbors.size != 2) {
+      return false
+    }
+    var previous = option
+    var next = neighbors.first()
+
+    // now keep going taking the neighbor that wasn't "next" before until we hit "first"
+    do {
+      itemsChecked.add(next)
+      val (nextY, nextX) = next
+      val u = (nextY - 1 to nextX).takeIf { (y1, x1) -> val u = grid.get(y1, x1); u == '|' || u == 'F' || u == '7' }
+      val r = (nextY to nextX + 1).takeIf { (y1, x1) -> val r = grid.get(y1, x1); r == '-' || r == '7' || r == 'J' }
+      val d = (nextY + 1 to nextX).takeIf { (y1, x1) -> val d = grid.get(y1, x1); d == '|' || d == 'J' || d == 'L' }
+      val l = (nextY to nextX - 1).takeIf { (y1, x1) -> val l = grid.get(y1, x1); l == '-' || l == 'L' || l == 'F' }
+
+      val neighbors = listOfNotNull(u, r, d, l).filterNot { it == previous }
+      if (neighbors.size != 1) {
+        return false
+      }
+      previous = next
+      next = neighbors.first()
+    } while(next != option)
+
+    // we hit a loop - make sure it contains every item
+    return ((group - itemsChecked).isNotEmpty()).also { if (it) println("found bad loop early") }
   }
 
   private fun findCost(grid: List<MutableList<Char>>): Long {
