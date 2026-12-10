@@ -103,12 +103,20 @@ class Day09 @Inject constructor(
   private fun fillRemaining(
     grid: List<MutableList<Char>>,
     unknownTraces: MutableSet<Pair<Int, Int>>,
-    spacesFilled: MutableSet<Pair<Int, Int>> = mutableSetOf()
+    spacesFilled: MutableSet<Pair<Int, Int>> = mutableSetOf(),
+    lastItemChanged: Pair<Int, Int>? = null
   ) : Boolean {
     val itemsNotFilled = unknownTraces - spacesFilled
     if (itemsNotFilled.isEmpty()) return true
 
-    val (y, x) = itemsNotFilled.first()
+    val (y, x) = if (lastItemChanged != null) {
+      listOf(-1 to 0, 0 to 1, 1 to 0, 0 to -1)
+        .map { (dy, dx) -> lastItemChanged.first + dy to lastItemChanged.second + dx }
+        .firstOrNull { neighbor -> neighbor !in spacesFilled && unknownTraces.contains(neighbor) }
+        ?: itemsNotFilled.first()
+    } else {
+      itemsNotFilled.first()
+    }
 
     val u = grid.get(y - 1, x)
     val r = grid.get(y, x + 1)
@@ -135,10 +143,11 @@ class Day09 @Inject constructor(
 
     return options.any { option ->
       grid[y][x] = option
-      spacesFilled.add(y to x)
-      val result = !hasBadLoop(y to x, grid, unknownTraces) && fillRemaining(grid, unknownTraces, spacesFilled)
+      val pair = y to x
+      spacesFilled.add(pair)
+      val result = !hasBadLoop(pair, grid, unknownTraces) && fillRemaining(grid, unknownTraces, spacesFilled, pair)
       if (!result) {
-        spacesFilled.remove(y to x)
+        spacesFilled.remove(pair)
         grid[y][x] = '.'
       }
       result
