@@ -16,6 +16,15 @@ class Day09 @Inject constructor(
   private val DOWN_TOUCHES_US  = setOf('|', 'J', 'L')
   private val LEFT_TOUCHES_US  = setOf('-', 'L', 'F')
 
+  private val PIPES = mapOf(
+    'L' to setOf(Direction.UP,    Direction.RIGHT),
+    '|' to setOf(Direction.UP,    Direction.DOWN),
+    'J' to setOf(Direction.UP,    Direction.LEFT),
+    'F' to setOf(Direction.RIGHT, Direction.DOWN),
+    '-' to setOf(Direction.RIGHT, Direction.LEFT),
+    '7' to setOf(Direction.LEFT,  Direction.DOWN)
+  )
+
   fun partOne(filename: String) = generatorFactory.forFile(filename).read { boardData ->
     val grid = boardData.map { it.toMutableList() }.toList()
     fillGuaranteed(grid)
@@ -97,24 +106,7 @@ class Day09 @Inject constructor(
     spacesFilled: MutableSet<Pair<Int, Int>> = mutableSetOf()
   ) : Boolean {
     val itemsNotFilled = unknownTraces - spacesFilled
-    if (itemsNotFilled.isEmpty()) {
-      var first = -1 to -1
-      for (y in grid.indices) {
-        val row = grid[y]
-        for (x in row.indices) {
-          if (row[x] != '#') {
-            first = y to x
-            break
-          }
-        }
-        if (first.first != -1) break
-      }
-
-      val itemsChecked = findConnectedSet(first, grid) ?: throw IllegalStateException("Too many neighbors tripped")
-
-      // we hit a loop - make sure it contains every item
-      return (unknownTraces - itemsChecked).isEmpty()
-    }
+    if (itemsNotFilled.isEmpty()) return true
 
     val (y, x) = itemsNotFilled.first()
 
@@ -123,24 +115,23 @@ class Day09 @Inject constructor(
     val d = grid.get(y + 1, x)
     val l = grid.get(y, x - 1)
 
-    val options = mutableSetOf<Char>()
+    val allowed = buildSet {
+      if (u in UP_ALLOWS_US)    add(Direction.UP)
+      if (r in RIGHT_ALLOWS_US) add(Direction.RIGHT)
+      if (d in DOWN_ALLOWS_US)  add(Direction.DOWN)
+      if (l in LEFT_ALLOWS_US)  add(Direction.LEFT)
+    }
 
-    val upCanPointToUs = u in UP_ALLOWS_US
-    val rightCanPointToUs = r in RIGHT_ALLOWS_US
-    val downCanPointToUs = d in DOWN_ALLOWS_US
-    val leftCanPointToUs = l in LEFT_ALLOWS_US
+    val required = buildSet {
+      if (u in UP_TOUCHES_US)    add(Direction.UP)
+      if (r in RIGHT_TOUCHES_US) add(Direction.RIGHT)
+      if (d in DOWN_TOUCHES_US)  add(Direction.DOWN)
+      if (l in LEFT_TOUCHES_US)  add(Direction.LEFT)
+    }
 
-    val upMustPointToUs = u in UP_TOUCHES_US
-    val rightMustPointToUs = r in RIGHT_TOUCHES_US
-    val downMustPointToUs = d in DOWN_TOUCHES_US
-    val leftMustPointToUs = l in LEFT_TOUCHES_US
-
-    if (upCanPointToUs && rightCanPointToUs && !leftMustPointToUs && !downMustPointToUs) options.add('L')
-    if (upCanPointToUs && downCanPointToUs && !leftMustPointToUs && !rightMustPointToUs) options.add('|')
-    if (upCanPointToUs && leftCanPointToUs && !rightMustPointToUs && !downMustPointToUs) options.add('J')
-    if (rightCanPointToUs && downCanPointToUs && !leftMustPointToUs && !upCanPointToUs) options.add('F')
-    if (rightCanPointToUs && leftCanPointToUs && !upMustPointToUs && !downMustPointToUs) options.add('-')
-    if (leftCanPointToUs && downCanPointToUs && !upMustPointToUs && !rightMustPointToUs) options.add('7')
+    val options = PIPES.filterValues { directions ->
+      directions.containsAll(required) && allowed.containsAll(directions)
+    }.keys
 
     return options.any { option ->
       grid[y][x] = option
@@ -215,3 +206,5 @@ class Day09 @Inject constructor(
     return cost
   }
 }
+
+enum class Direction { UP, RIGHT, DOWN, LEFT }
