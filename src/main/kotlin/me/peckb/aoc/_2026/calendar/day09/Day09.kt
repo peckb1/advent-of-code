@@ -11,6 +11,11 @@ class Day09 @Inject constructor(
   private val DOWN_ALLOWS_US  = setOf('.', '|', 'J', 'L')
   private val LEFT_ALLOWS_US  = setOf('.', '-', 'L', 'F')
 
+  private val UP_TOUCHES_US    = setOf('|', 'F', '7')
+  private val RIGHT_TOUCHES_US = setOf('-', '7', 'J')
+  private val DOWN_TOUCHES_US  = setOf('|', 'J', 'L')
+  private val LEFT_TOUCHES_US  = setOf('-', 'L', 'F')
+
   fun partOne(filename: String) = generatorFactory.forFile(filename).read { boardData ->
     val grid = boardData.map { it.toMutableList() }.toList()
     fillGuaranteed(grid)
@@ -105,35 +110,7 @@ class Day09 @Inject constructor(
         if (first.first != -1) break
       }
 
-      val itemsChecked = mutableSetOf(first)
-      // grab a random neighbor to start
-      val (startY, startX) = first
-      val u = (startY - 1 to startX).takeIf { (y1, x1) -> val u = grid.get(y1, x1); u == '|' || u == 'F' || u == '7' }
-      val r = (startY to startX + 1).takeIf { (y1, x1) -> val r = grid.get(y1, x1); r == '-' || r == '7' || r == 'J' }
-      val d = (startY + 1 to startX).takeIf { (y1, x1) -> val d = grid.get(y1, x1); d == '|' || d == 'J' || d == 'L' }
-      val l = (startY to startX - 1).takeIf { (y1, x1) -> val l = grid.get(y1, x1); l == '-' || l == 'L' || l == 'F' }
-
-      val neighbors = listOfNotNull(u, r, d, l)
-      if (neighbors.size != 2) throw IllegalStateException("Too many neighbors")
-      var previous = first
-      var next = neighbors.first()
-
-      // now keep going taking the neighbor that wasn't "next" before until we hit "first"
-      do {
-        itemsChecked.add(next)
-        val (nextY, nextX) = next
-        val u = (nextY - 1 to nextX).takeIf { (y1, x1) -> val u = grid.get(y1, x1); u == '|' || u == 'F' || u == '7' }
-        val r = (nextY to nextX + 1).takeIf { (y1, x1) -> val r = grid.get(y1, x1); r == '-' || r == '7' || r == 'J' }
-        val d = (nextY + 1 to nextX).takeIf { (y1, x1) -> val d = grid.get(y1, x1); d == '|' || d == 'J' || d == 'L' }
-        val l = (nextY to nextX - 1).takeIf { (y1, x1) -> val l = grid.get(y1, x1); l == '-' || l == 'L' || l == 'F' }
-
-        val neighbors = listOfNotNull(u, r, d, l).filterNot { it == previous }
-        if (neighbors.size != 1) {
-          throw IllegalStateException("Too many neighbors??")
-        }
-        previous = next
-        next = neighbors.first()
-      } while(next != first)
+      val itemsChecked = findConnectedSet(first, grid) ?: throw IllegalStateException("Too many neighbors tripped")
 
       // we hit a loop - make sure it contains every item
       return (unknownTraces - itemsChecked).isEmpty()
@@ -148,15 +125,15 @@ class Day09 @Inject constructor(
 
     val options = mutableSetOf<Char>()
 
-    val upCanPointToUs = (u == '.' || u == '|' || u == 'F' || u == '7')
-    val rightCanPointToUs = (r == '.' || r == '-' || r == 'J' || r == '7')
-    val downCanPointToUs = (d == '.' || d == '|' || d == 'J' || d == 'L')
-    val leftCanPointToUs = (l == '.' || l == '-' || l == 'F' || l == 'L')
+    val upCanPointToUs = u in UP_ALLOWS_US
+    val rightCanPointToUs = r in RIGHT_ALLOWS_US
+    val downCanPointToUs = d in DOWN_ALLOWS_US
+    val leftCanPointToUs = l in LEFT_ALLOWS_US
 
-    val upMustPointToUs = (u == '|' || u == 'F' || u == '7')
-    val rightMustPointToUs = (r == '-' || r == 'J' || r == '7')
-    val downMustPointToUs = (d == '|' || d == 'J' || d == 'L')
-    val leftMustPointToUs = (l == '-' || l == 'F' || l == 'L')
+    val upMustPointToUs = u in UP_TOUCHES_US
+    val rightMustPointToUs = r in RIGHT_TOUCHES_US
+    val downMustPointToUs = d in DOWN_TOUCHES_US
+    val leftMustPointToUs = l in LEFT_TOUCHES_US
 
     if (upCanPointToUs && rightCanPointToUs && !leftMustPointToUs && !downMustPointToUs) options.add('L')
     if (upCanPointToUs && downCanPointToUs && !leftMustPointToUs && !rightMustPointToUs) options.add('|')
@@ -182,41 +159,39 @@ class Day09 @Inject constructor(
     grid: List<MutableList<Char>>,
     group: MutableSet<Pair<Int, Int>>,
   ): Boolean {
-
-    val itemsChecked = mutableSetOf(option)
-    // grab a random neighbor to start
-    val (startY, startX) = option
-    val u = (startY - 1 to startX).takeIf { (y1, x1) -> val u = grid.get(y1, x1); u == '|' || u == 'F' || u == '7' }
-    val r = (startY to startX + 1).takeIf { (y1, x1) -> val r = grid.get(y1, x1); r == '-' || r == '7' || r == 'J' }
-    val d = (startY + 1 to startX).takeIf { (y1, x1) -> val d = grid.get(y1, x1); d == '|' || d == 'J' || d == 'L' }
-    val l = (startY to startX - 1).takeIf { (y1, x1) -> val l = grid.get(y1, x1); l == '-' || l == 'L' || l == 'F' }
-
-    val neighbors = listOfNotNull(u, r, d, l)
-    if (neighbors.size != 2) {
-      return false
-    }
-    var previous = option
-    var next = neighbors.first()
-
-    // now keep going taking the neighbor that wasn't "next" before until we hit "first"
-    do {
-      itemsChecked.add(next)
-      val (nextY, nextX) = next
-      val u = (nextY - 1 to nextX).takeIf { (y1, x1) -> val u = grid.get(y1, x1); u == '|' || u == 'F' || u == '7' }
-      val r = (nextY to nextX + 1).takeIf { (y1, x1) -> val r = grid.get(y1, x1); r == '-' || r == '7' || r == 'J' }
-      val d = (nextY + 1 to nextX).takeIf { (y1, x1) -> val d = grid.get(y1, x1); d == '|' || d == 'J' || d == 'L' }
-      val l = (nextY to nextX - 1).takeIf { (y1, x1) -> val l = grid.get(y1, x1); l == '-' || l == 'L' || l == 'F' }
-
-      val neighbors = listOfNotNull(u, r, d, l).filterNot { it == previous }
-      if (neighbors.size != 1) {
-        return false
-      }
-      previous = next
-      next = neighbors.first()
-    } while(next != option)
+    val itemsChecked = findConnectedSet(option, grid) ?: return false
 
     // we hit a loop - make sure it contains every item
     return ((group - itemsChecked).isNotEmpty())
+  }
+
+  private fun findConnectedSet(option: Pair<Int, Int>, grid: List<MutableList<Char>>): Set<Pair<Int, Int>>? {
+    val startNeighbors = getValidNeighbors(option, grid)
+    if (startNeighbors.size != 2) return null
+
+    val itemsChecked = mutableSetOf(option)
+    var previous = option
+    var next = startNeighbors.first()
+
+    do {
+      itemsChecked.add(next)
+      val neighbors = getValidNeighbors(next, grid).filterNot { it == previous }
+      if (neighbors.size != 1) return null
+
+      previous = next
+      next = neighbors.first()
+    } while (next != option)
+
+    return itemsChecked
+  }
+
+  private fun getValidNeighbors(pos: Pair<Int, Int>, grid: List<MutableList<Char>>): List<Pair<Int, Int>> {
+    val (y, x) = pos
+    val u = (y - 1 to x).takeIf { grid.get(it.first, it.second) in UP_TOUCHES_US }
+    val r = (y to x + 1).takeIf { grid.get(it.first, it.second) in RIGHT_TOUCHES_US }
+    val d = (y + 1 to x).takeIf { grid.get(it.first, it.second) in DOWN_TOUCHES_US }
+    val l = (y to x - 1).takeIf { grid.get(it.first, it.second) in LEFT_TOUCHES_US }
+    return listOfNotNull(u, r, d, l)
   }
 
   private fun findCost(grid: List<MutableList<Char>>): Long {
