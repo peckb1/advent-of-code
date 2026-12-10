@@ -6,6 +6,11 @@ import me.peckb.aoc.generators.InputGenerator.InputGeneratorFactory
 class Day09 @Inject constructor(
   private val generatorFactory: InputGeneratorFactory,
 ) {
+  private val UP_ALLOWS_US    = setOf('.', '|', 'F', '7')
+  private val RIGHT_ALLOWS_US = setOf('.', '-', '7', 'J')
+  private val DOWN_ALLOWS_US  = setOf('.', '|', 'J', 'L')
+  private val LEFT_ALLOWS_US  = setOf('.', '-', 'L', 'F')
+
   fun partOne(filename: String) = generatorFactory.forFile(filename).read { boardData ->
     val grid = boardData.map { it.toMutableList() }.toList()
     fillGuaranteed(grid)
@@ -15,17 +20,8 @@ class Day09 @Inject constructor(
   fun partTwo(filename: String) = generatorFactory.forFile(filename).read { boardData ->
     val grid = boardData.map { it.toMutableList() }.toList()
     fillGuaranteed(grid)
-    printGrid(grid)
-    println()
     fillRemaining(grid)
-    printGrid(grid)
     findCost(grid)
-  }
-
-  private fun printGrid(grid: List<MutableList<Char>>) {
-    grid.forEach { row ->
-      println(row.joinToString(""))
-    }
   }
 
   private fun List<List<Char>>.get(y: Int, x: Int): Char {
@@ -41,10 +37,10 @@ class Day09 @Inject constructor(
         row.forEachIndexed xLoop@{ x, ch ->
           if (ch != '.') return@xLoop
 
-          var u = grid.get(y - 1, x).takeIf { it == '.' || it == '|' || it == 'F' || it == '7' }
-          var r = grid.get(y, x + 1).takeIf { it == '.' || it == '-' || it == 'J' || it == '7' }
-          var d = grid.get(y + 1, x).takeIf { it == '.' || it == '|' || it == 'J' || it == 'L' }
-          var l = grid.get(y, x - 1).takeIf { it == '.' || it == '-' || it == 'F' || it == 'L' }
+          var u = grid.get(y - 1, x).takeIf { it in UP_ALLOWS_US }
+          var r = grid.get(y, x + 1).takeIf { it in RIGHT_ALLOWS_US }
+          var d = grid.get(y + 1, x).takeIf { it in DOWN_ALLOWS_US }
+          var l = grid.get(y, x - 1).takeIf { it in LEFT_ALLOWS_US }
 
           fun setData() {
             canFindMore = true
@@ -77,72 +73,39 @@ class Day09 @Inject constructor(
   }
 
   private fun fillRemaining(grid: List<MutableList<Char>>) {
-    val foundTraces = mutableSetOf<Pair<Int, Int>>()
+    val unknownTraces = mutableSetOf<Pair<Int, Int>>()
 
     grid.forEachIndexed yLoop@{ y, row ->
       row.forEachIndexed xLoop@{ x, ch ->
-        if (ch == '.') foundTraces.add(y to x)
-
-//        if (ch != '.') return@xLoop
-//        if (foundTraces.contains(y to x)) return@xLoop
-//
-//        // find grouping
-//        val group = mutableSetOf<Pair<Int, Int>>()
-//        val toMark = mutableListOf(y to x)
-//        while (toMark.isNotEmpty()) {
-//          val next = toMark.removeFirst()
-//          group.add(next)
-//
-//          listOf(
-//            -1 to  0,
-//             0 to  1,
-//             1 to  0,
-//             0 to -1
-//          ).forEach { (dy, dx) ->
-//            val (y1, x1) = (next.first + dy) to (next.second + dx)
-//            grid.get(y1, x1).also {
-//              if (it == '.' && !group.contains(y1 to x1)) {
-//                toMark.add(y1 to x1)
-//              }
-//            }
-//          }
-//        }
-//
-//        if (fillGroup(grid, group)) {
-//          foundTraces.addAll(group)
-//        } else {
-//          throw IllegalStateException("Unable too find Mapping for group $group")
-//        }
+        if (ch == '.') unknownTraces.add(y to x)
       }
     }
 
-    if (!fillGroup(grid, foundTraces)) {
+    if (!fillRemaining(grid, unknownTraces)) {
       throw IllegalStateException("Unable too find Mapping")
     }
   }
 
-  private fun fillGroup(
+  private fun fillRemaining(
     grid: List<MutableList<Char>>,
-    group: MutableSet<Pair<Int, Int>>,
+    unknownTraces: MutableSet<Pair<Int, Int>>,
     spacesFilled: MutableSet<Pair<Int, Int>> = mutableSetOf()
   ) : Boolean {
-    val itemsNotFilled = group - spacesFilled
+    val itemsNotFilled = unknownTraces - spacesFilled
     if (itemsNotFilled.isEmpty()) {
-      var stop = false
-      var first :Pair<Int, Int> = Pair(-1, -1)
-      grid.forEachIndexed yLoop@{ y, row ->
-        if (stop) return@yLoop
-
-        row.forEachIndexed xLoop@{ x, ch ->
-          if (ch != '#') {
+      var first = -1 to -1
+      for (y in grid.indices) {
+        val row = grid[y]
+        for (x in row.indices) {
+          if (row[x] != '#') {
             first = y to x
-            stop = true
-            return@yLoop
+            break
           }
         }
+        if (first.first != -1) break
       }
 
-      val itemsChecked = mutableSetOf<Pair<Int, Int>>(first)
+      val itemsChecked = mutableSetOf(first)
       // grab a random neighbor to start
       val (startY, startX) = first
       val u = (startY - 1 to startX).takeIf { (y1, x1) -> val u = grid.get(y1, x1); u == '|' || u == 'F' || u == '7' }
@@ -173,7 +136,7 @@ class Day09 @Inject constructor(
       } while(next != first)
 
       // we hit a loop - make sure it contains every item
-      return (group - itemsChecked).isEmpty()
+      return (unknownTraces - itemsChecked).isEmpty()
     }
 
     val (y, x) = itemsNotFilled.first()
@@ -205,7 +168,7 @@ class Day09 @Inject constructor(
     return options.any { option ->
       grid[y][x] = option
       spacesFilled.add(y to x)
-      val result = !hasBadLoop(y to x, grid, group) && fillGroup(grid, group, spacesFilled)
+      val result = !hasBadLoop(y to x, grid, unknownTraces) && fillRemaining(grid, unknownTraces, spacesFilled)
       if (!result) {
         spacesFilled.remove(y to x)
         grid[y][x] = '.'
@@ -220,7 +183,7 @@ class Day09 @Inject constructor(
     group: MutableSet<Pair<Int, Int>>,
   ): Boolean {
 
-    val itemsChecked = mutableSetOf<Pair<Int, Int>>(option)
+    val itemsChecked = mutableSetOf(option)
     // grab a random neighbor to start
     val (startY, startX) = option
     val u = (startY - 1 to startX).takeIf { (y1, x1) -> val u = grid.get(y1, x1); u == '|' || u == 'F' || u == '7' }
@@ -253,7 +216,7 @@ class Day09 @Inject constructor(
     } while(next != option)
 
     // we hit a loop - make sure it contains every item
-    return ((group - itemsChecked).isNotEmpty()).also { if (it) println("found bad loop early") }
+    return ((group - itemsChecked).isNotEmpty())
   }
 
   private fun findCost(grid: List<MutableList<Char>>): Long {
@@ -277,50 +240,3 @@ class Day09 @Inject constructor(
     return cost
   }
 }
-
-
-/*
-F7F-.....7
-|||F..|L..
-..||FJL-..
-...LJF-..J
-L..7#L..-7
-F..JF-.F7|
-|F7#L..|||
-|||F...JLJ
-||||..---7
-LJLJL----J
-
-F7F-7F7F-7
-|||FJ||L7|
-||||FJL-J|
-|LJLJF---J
-L--7#L---7
-F--JF-7F7|
-|F7#L7||||
-|||F7|LJLJ
-|||||L---7
-LJLJL----J
-
-F7F-.....7
-|||F..|L..
-..||FJL-..
-...LJF-..J
-L..7#L..-7
-F..JF-.F7|
-|F7#L..|||
-|||F...JLJ
-||||..---7
-LJLJL----J
-
-F7F---7F-7
-|||F-7|L-J
-LJ||FJL--7
-F-JLJF---J
-L--7#L---7
-F--JF-7F7|
-|F7#L7||||
-|||F7|LJLJ
-|||||L---7
-LJLJL----J
- */
