@@ -1,0 +1,1 @@
+## [Day 11: Sprawling Warehouse](https://adventofcode.com/2026/day/11)
