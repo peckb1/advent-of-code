@@ -14,6 +14,13 @@ class Day12 @Inject constructor(
     NORTH, EAST, SOUTH, WEST
   }
 
+  data class StepCacheKey(
+    val roomId: Char,
+    val recursions: Int,
+    val entrySide: Side,
+    val exitSide: Side
+  )
+
   fun partOne(filename: String) = generatorFactory.forFile(filename).read { input ->
     // Sample Schematic for 'T':
     //  92tt9
@@ -49,13 +56,7 @@ class Day12 @Inject constructor(
       fillMaps(schematicsById, mundaneById, exitsForRoom, chunk, roomSize)
     }
 
-    // 1. Check recursions = 0 (25 x 25) and recursions = 1 (125 x 125)
-    for (r in 0..1) {
-      val exact = exactBfsSteps(Side.WEST, Side.EAST, r, roomSize, 'T', schematicsById, mundaneById)
-      println("recursions=$r -> exactBFS=$exact")
-    }
-
-    val recursions = 8
+    val recursions = 5
     val startRoomId = 'T'
 
     shortestSideToSideSteps(
@@ -83,8 +84,12 @@ class Day12 @Inject constructor(
     roomSize: Int,
     roomId: Char,
     schematicsById: Map<Char, Array<CharArray>>,
-    exitsForRoom: Map<Char, Map<Side, Map<Side, Int>>>
+    exitsForRoom: Map<Char, Map<Side, Map<Side, Int>>>,
+    cache: HashMap<StepCacheKey, Int> = HashMap()
   ): Int {
+    val cacheKey = StepCacheKey(roomId, recursions, entrySide, exitSide)
+    cache[cacheKey]?.let { return it }
+
     val schematic = schematicsById.getValue(roomId)
     val subSpan = powInt(roomSize, recursions)
     val edgeLen = roomSize * subSpan
@@ -102,11 +107,13 @@ class Day12 @Inject constructor(
       }
     }
 
+    // Seed from the center portal along entrySide (or all offsets when edgeLen is small)
+    val centerOffset = edgeLen / 2
     when (entrySide) {
-      Side.WEST  -> for (p in 0 until edgeLen) relax(0, p / subSpan, Side.WEST, p % subSpan, 0)
-      Side.EAST  -> for (p in 0 until edgeLen) relax(roomSize - 1, p / subSpan, Side.EAST, p % subSpan, 0)
-      Side.NORTH -> for (p in 0 until edgeLen) relax(p / subSpan, 0, Side.NORTH, p % subSpan, 0)
-      Side.SOUTH -> for (p in 0 until edgeLen) relax(p / subSpan, roomSize - 1, Side.SOUTH, p % subSpan, 0)
+      Side.WEST  -> relax(0, centerOffset / subSpan, Side.WEST, centerOffset % subSpan, 0)
+      Side.EAST  -> relax(roomSize - 1, centerOffset / subSpan, Side.EAST, centerOffset % subSpan, 0)
+      Side.NORTH -> relax(centerOffset / subSpan, 0, Side.NORTH, centerOffset % subSpan, 0)
+      Side.SOUTH -> relax(centerOffset / subSpan, roomSize - 1, Side.SOUTH, centerOffset % subSpan, 0)
     }
 
     var best = Int.MAX_VALUE
@@ -120,45 +127,47 @@ class Day12 @Inject constructor(
       val exits = exitsForRoom[subRoomId]?.get(cur.side) ?: continue
 
       for ((outSide, stepCost) in exits) {
-        for (outPos in 0 until subSpan) {
-          val insideCost = if (recursions == 0) {
-            stepCost
-          } else {
-            shortestSideToSideSteps(
-              entrySide = cur.side,
-              exitSide = outSide,
-              recursions = recursions - 1,
-              roomSize = roomSize,
-              roomId = subRoomId,
-              schematicsById = schematicsById,
-              exitsForRoom = exitsForRoom
-            )
-          }
-          if (insideCost < 0) continue
+        val insideCost = if (recursions == 0) {
+          stepCost
+        } else {
+          shortestSideToSideSteps(
+            entrySide = cur.side,
+            exitSide = outSide,
+            recursions = recursions - 1,
+            roomSize = roomSize,
+            roomId = subRoomId,
+            schematicsById = schematicsById,
+            exitsForRoom = exitsForRoom,
+            cache = cache
+          )
+        }
+        if (insideCost < 0) continue
 
-          val total = curSteps + insideCost
+        val total = curSteps + insideCost
 
-          val reachesTarget = when (exitSide) {
-            Side.EAST  -> cur.bx == roomSize - 1 && outSide == Side.EAST
-            Side.WEST  -> cur.bx == 0 && outSide == Side.WEST
-            Side.NORTH -> cur.by == 0 && outSide == Side.NORTH
-            Side.SOUTH -> cur.by == roomSize - 1 && outSide == Side.SOUTH
-          }
-          if (reachesTarget && total < best) {
-            best = total
-          }
+        val reachesTarget = when (exitSide) {
+          Side.EAST  -> cur.bx == roomSize - 1 && outSide == Side.EAST
+          Side.WEST  -> cur.bx == 0 && outSide == Side.WEST
+          Side.NORTH -> cur.by == 0 && outSide == Side.NORTH
+          Side.SOUTH -> cur.by == roomSize - 1 && outSide == Side.SOUTH
+        }
+        if (reachesTarget && total < best) {
+          best = total
+        }
 
-          when (outSide) {
-            Side.EAST  -> relax(cur.bx + 1, cur.by, Side.WEST, outPos, total + 1)
-            Side.WEST  -> relax(cur.bx - 1, cur.by, Side.EAST, outPos, total + 1)
-            Side.NORTH -> relax(cur.bx, cur.by - 1, Side.SOUTH, outPos, total + 1)
-            Side.SOUTH -> relax(cur.bx, cur.by + 1, Side.NORTH, outPos, total + 1)
-          }
+        // Cross 1 cell into the adjacent schematic cell on the opposite side without looping over subSpan
+        when (outSide) {
+          Side.EAST  -> relax(cur.bx + 1, cur.by, Side.WEST, cur.pos, total + 1)
+          Side.WEST  -> relax(cur.bx - 1, cur.by, Side.EAST, cur.pos, total + 1)
+          Side.NORTH -> relax(cur.bx, cur.by - 1, Side.SOUTH, cur.pos, total + 1)
+          Side.SOUTH -> relax(cur.bx, cur.by + 1, Side.NORTH, cur.pos, total + 1)
         }
       }
     }
 
-    return if (best == Int.MAX_VALUE) -1 else best
+    val result = if (best == Int.MAX_VALUE) -1 else best
+    cache[cacheKey] = result
+    return result
   }
 
   private fun fillMaps(
