@@ -11,7 +11,14 @@ class Day12 @Inject constructor(
   private val generatorFactory: InputGeneratorFactory,
 ) {
   enum class Side {
-    NORTH, EAST, SOUTH, WEST
+    NORTH, EAST, SOUTH, WEST;
+
+    fun opposite(): Side = when (this) {
+      NORTH -> SOUTH
+      SOUTH -> NORTH
+      EAST  -> WEST
+      WEST  -> EAST
+    }
   }
 
   data class StepCacheKey(
@@ -21,7 +28,6 @@ class Day12 @Inject constructor(
     val exitSide: Side
   )
 
-
   private data class BlockSide(
     val bx: Int,
     val by: Int,
@@ -29,24 +35,7 @@ class Day12 @Inject constructor(
   )
 
   fun partOne(filename: String) = generatorFactory.forFile(filename).read { input ->
-    // Sample Schematic for 'T':
-    //  92tt9
-    //  2929t
-    //  TTt2T
-    //  ttt29
-    //  99t9t
     val schematicsById = mutableMapOf<Char, Array<CharArray>>()
-    // Sample Mundane for 'T':
-    //  ##.##
-    //  ##..#
-    //  ..#..
-    //  #...#
-    //  ##.##
-    // Sample Exits for 'T'
-    // NORTH -> [EAST -> 4, SOUTH -> 6, WEST -> 8]
-    // EAST  -> [SOUTH -> 4, WEST -> 6, NORTH -> 4]
-    // SOUTH -> [WEST -> 4, NORTH -> 6, EAST -> 4]
-    // WEST  -> [NORTH -> 8, EAST -> 6, SOUTH -> 4]
     val exitsForRoom = mutableMapOf<Char, MutableMap<Side, Map<Side, Int>>>()
 
     val inputLines = input.toList()
@@ -56,21 +45,18 @@ class Day12 @Inject constructor(
 
     val lastRoomData = chunks.last()
     val emptyRows = lastRoomData.indices.filter { lastRoomData[it].isEmpty() }
-    val roomSize = (emptyRows[1] - emptyRows[0] - 1)
+    val roomSize = emptyRows[1] - emptyRows[0] - 1
 
     chunks.forEach { chunk ->
       fillMaps(schematicsById, exitsForRoom, chunk, roomSize)
     }
 
-    val recursions = 8
-    val startRoomId = 'T'
-
     shortestSideToSideSteps(
       entrySide = WEST,
       exitSide = EAST,
-      recursions = recursions,
+      recursions = 8,
       roomSize = roomSize,
-      roomId = startRoomId,
+      roomId = 'T',
       schematicsById = schematicsById,
       exitsForRoom = exitsForRoom
     )
@@ -90,6 +76,7 @@ class Day12 @Inject constructor(
     cache[cacheKey]?.let { return it }
 
     val schematic = schematicsById.getValue(roomId)
+    val mid = roomSize / 2
     val dist = HashMap<BlockSide, Long>()
     val queue = ArrayDeque<BlockSide>()
 
@@ -104,10 +91,10 @@ class Day12 @Inject constructor(
     }
 
     when (entrySide) {
-      WEST  -> for (by in 0 until roomSize) relax(0, by, WEST, 0L)
-      EAST  -> for (by in 0 until roomSize) relax(roomSize - 1, by, EAST, 0L)
-      NORTH -> for (bx in 0 until roomSize) relax(bx, 0, NORTH, 0L)
-      SOUTH -> for (bx in 0 until roomSize) relax(bx, roomSize - 1, SOUTH, 0L)
+      WEST  -> relax(0, mid, WEST, 0L)
+      EAST  -> relax(roomSize - 1, mid, EAST, 0L)
+      NORTH -> relax(mid, 0, NORTH, 0L)
+      SOUTH -> relax(mid, roomSize - 1, SOUTH, 0L)
     }
 
     var best = Long.MAX_VALUE
@@ -140,10 +127,10 @@ class Day12 @Inject constructor(
         val total = curSteps + insideCost
 
         val reachesTarget = when (exitSide) {
-          EAST  -> cur.bx == roomSize - 1 && outSide == EAST
-          WEST  -> cur.bx == 0 && outSide == WEST
-          NORTH -> cur.by == 0 && outSide == NORTH
-          SOUTH -> cur.by == roomSize - 1 && outSide == SOUTH
+          EAST  -> cur.bx == roomSize - 1 && cur.by == mid && outSide == EAST
+          WEST  -> cur.bx == 0 && cur.by == mid && outSide == WEST
+          NORTH -> cur.by == 0 && cur.bx == mid && outSide == NORTH
+          SOUTH -> cur.by == roomSize - 1 && cur.bx == mid && outSide == SOUTH
         }
         if (reachesTarget && total < best) {
           best = total
@@ -151,10 +138,10 @@ class Day12 @Inject constructor(
 
         val nextSteps = total + 1L
         when (outSide) {
-          EAST  -> relax(cur.bx + 1, cur.by, WEST, nextSteps)
-          WEST  -> relax(cur.bx - 1, cur.by, EAST, nextSteps)
-          NORTH -> relax(cur.bx, cur.by - 1, SOUTH, nextSteps)
-          SOUTH -> relax(cur.bx, cur.by + 1, NORTH, nextSteps)
+          EAST  -> relax(cur.bx + 1, cur.by, outSide.opposite(), nextSteps)
+          WEST  -> relax(cur.bx - 1, cur.by, outSide.opposite(), nextSteps)
+          NORTH -> relax(cur.bx, cur.by - 1, outSide.opposite(), nextSteps)
+          SOUTH -> relax(cur.bx, cur.by + 1, outSide.opposite(), nextSteps)
         }
       }
     }
@@ -178,50 +165,41 @@ class Day12 @Inject constructor(
       .map { it.toCharArray() }.toTypedArray()
 
     schematicsById[roomId] = schematic
-
     exitsForRoom[roomId] = mutableMapOf()
 
     Side.entries.forEach { startSide ->
-      val reachable = reachableSidesWithSteps(mundane, startSide)
-      exitsForRoom[roomId]!![startSide] = reachable
+      exitsForRoom.getValue(roomId)[startSide] = reachableSidesWithSteps(mundane, startSide)
     }
   }
 
   fun reachableSidesWithSteps(
     grid: Array<CharArray>,
-    entrySide: Side,
-    includeEntrySide: Boolean = false
+    entrySide: Side
   ): Map<Side, Int> {
     val rows = grid.size
     val cols = grid[0].size
+    val midRow = rows / 2
+    val midCol = cols / 2
 
-    fun isWalkable(r: Int, c: Int): Boolean =
-      r in 0 until rows && c in 0 until cols && grid[r][c] == '.'
-
-    fun sideOf(r: Int, c: Int): Side? = when {
-      r == 0        -> NORTH
-      r == rows - 1 -> SOUTH
-      c == 0        -> WEST
-      c == cols - 1 -> EAST
+    fun centerSideOf(r: Int, c: Int): Side? = when {
+      r == 0        && c == midCol -> NORTH
+      r == rows - 1 && c == midCol -> SOUTH
+      c == 0        && r == midRow -> WEST
+      c == cols - 1 && r == midRow -> EAST
       else -> null
     }
 
     val dist = Array(rows) { IntArray(cols) { -1 } }
     val queue = ArrayDeque<Pair<Int, Int>>()
 
-    fun seed(r: Int, c: Int) {
-      if (isWalkable(r, c) && dist[r][c] == -1) {
-        dist[r][c] = 0
-        queue.add(r to c)
-      }
+    val (startR, startC) = when (entrySide) {
+      NORTH -> 0 to midCol
+      SOUTH -> (rows - 1) to midCol
+      WEST  -> midRow to 0
+      EAST  -> midRow to (cols - 1)
     }
-
-    when (entrySide) {
-      NORTH -> for (c in 0 until cols) seed(0, c)
-      SOUTH -> for (c in 0 until cols) seed(rows - 1, c)
-      WEST  -> for (r in 0 until rows) seed(r, 0)
-      EAST  -> for (r in 0 until rows) seed(r, cols - 1)
-    }
+    dist[startR][startC] = 0
+    queue.add(startR to startC)
 
     val dirs = arrayOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)
     val sideSteps = mutableMapOf<Side, Int>()
@@ -230,8 +208,8 @@ class Day12 @Inject constructor(
       val (r, c) = queue.removeFirst()
       val steps = dist[r][c]
 
-      sideOf(r, c)?.let { borderSide ->
-        if (includeEntrySide || borderSide != entrySide) {
+      centerSideOf(r, c)?.let { borderSide ->
+        if (borderSide != entrySide) {
           val currentBest = sideSteps[borderSide]
           if (currentBest == null || steps < currentBest) {
             sideSteps[borderSide] = steps
@@ -242,7 +220,7 @@ class Day12 @Inject constructor(
       for ((dr, dc) in dirs) {
         val nr = r + dr
         val nc = c + dc
-        if (isWalkable(nr, nc) && dist[nr][nc] == -1) {
+        if (nr in 0 until rows && nc in 0 until cols && grid[nr][nc] == '.' && dist[nr][nc] == -1) {
           dist[nr][nc] = steps + 1
           queue.add(nr to nc)
         }
