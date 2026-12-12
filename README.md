@@ -177,6 +177,7 @@ as the value which passed the given day/phase combination
 
 #### 2026
 * Day 06 There is probably a better way to "flatten" out a connection graph into a 2D grid that can be rotated, but it was fun to come up with one regardless.
+* Day 12 This was ... very hard. But the ideas were "simple". And so it was good to exercise the brain a little bit in that direction. 
 
 ## Takeaways
 

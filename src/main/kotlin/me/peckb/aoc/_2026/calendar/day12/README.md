@@ -1,0 +1,1 @@
+## [Day 12: Unfathomable Workshop](https://adventofcode.com/2026/day/12)
