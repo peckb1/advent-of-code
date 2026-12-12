@@ -18,7 +18,7 @@ internal class Day12Test {
 
   @Test
   fun testDay12PartOne() {
-    assertEquals(-1, day12.partOne(DAY_12))
+    assertEquals(992837375367356, day12.partOne(DAY_12))
   }
 
   companion object {

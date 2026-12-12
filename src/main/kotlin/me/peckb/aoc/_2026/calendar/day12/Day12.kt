@@ -22,6 +22,13 @@ class Day12 @Inject constructor(
     val exitSide: Side
   )
 
+
+  private data class BlockSide(
+    val bx: Int,
+    val by: Int,
+    val side: Side
+  )
+
   fun partOne(filename: String) = generatorFactory.forFile(filename).read { input ->
     // Sample Schematic for 'T':
     //  92tt9
@@ -61,8 +68,8 @@ class Day12 @Inject constructor(
     val startRoomId = 'T'
 
     shortestSideToSideSteps(
-      entrySide = Side.WEST,
-      exitSide = Side.EAST,
+      entrySide = WEST,
+      exitSide = EAST,
       recursions = recursions,
       roomSize = roomSize,
       roomId = startRoomId,
@@ -70,13 +77,6 @@ class Day12 @Inject constructor(
       exitsForRoom = exitsForRoom
     )
   }
-
-  private data class BlockEdgePos(
-    val bx: Int,
-    val by: Int,
-    val side: Side,
-    val pos: BigInteger
-  )
 
   fun shortestSideToSideSteps(
     entrySide: Side,
@@ -86,22 +86,18 @@ class Day12 @Inject constructor(
     roomId: Char,
     schematicsById: Map<Char, Array<CharArray>>,
     exitsForRoom: Map<Char, Map<Side, Map<Side, Int>>>,
-    cache: HashMap<StepCacheKey, BigInteger> = HashMap()
-  ): BigInteger {
+    cache: HashMap<StepCacheKey, Long> = HashMap()
+  ): Long {
     val cacheKey = StepCacheKey(roomId, recursions, entrySide, exitSide)
     cache[cacheKey]?.let { return it }
 
     val schematic = schematicsById.getValue(roomId)
-    val subSpan = powBigInt(roomSize, recursions)
-//    val subSpanInt = subSpan.intValueExact()
-    val edgeLen = subSpan.multiply(BigInteger.valueOf(roomSize.toLong()))
-    val dist = HashMap<BlockEdgePos, BigInteger>()
-    val queue = ArrayDeque<BlockEdgePos>()
+    val dist = HashMap<BlockSide, Long>()
+    val queue = ArrayDeque<BlockSide>()
 
-    fun relax(bx: Int, by: Int, side: Side, pos: BigInteger, steps: BigInteger) {
+    fun relax(bx: Int, by: Int, side: Side, steps: Long) {
       if (bx !in 0 until roomSize || by !in 0 until roomSize) return
-      if (pos < BigInteger.ZERO || pos >= subSpan) return
-      val k = BlockEdgePos(bx, by, side, pos)
+      val k = BlockSide(bx, by, side)
       val prev = dist[k]
       if (prev == null || steps < prev) {
         dist[k] = steps
@@ -109,31 +105,26 @@ class Day12 @Inject constructor(
       }
     }
 
-    val two = BigInteger.valueOf(2L)
-    val centerOffset = edgeLen.divide(two)
-    val centerBy = centerOffset.divide(subSpan).intValueExact() // bx/by is 0 until roomSize
-    val centerPos = centerOffset.mod(subSpan)
-
     when (entrySide) {
-      Side.WEST  -> relax(0, centerBy, Side.WEST, centerPos, BigInteger.ZERO)
-      Side.EAST  -> relax(roomSize - 1, centerBy, Side.EAST, centerPos, BigInteger.ZERO)
-      Side.NORTH -> relax(centerBy, 0, Side.NORTH, centerPos, BigInteger.ZERO)
-      Side.SOUTH -> relax(centerBy, roomSize - 1, Side.SOUTH, centerPos, BigInteger.ZERO)
+      WEST  -> for (by in 0 until roomSize) relax(0, by, WEST, 0L)
+      EAST  -> for (by in 0 until roomSize) relax(roomSize - 1, by, EAST, 0L)
+      NORTH -> for (bx in 0 until roomSize) relax(bx, 0, NORTH, 0L)
+      SOUTH -> for (bx in 0 until roomSize) relax(bx, roomSize - 1, SOUTH, 0L)
     }
 
-    var best: BigInteger? = null
+    var best = Long.MAX_VALUE
 
     while (queue.isNotEmpty()) {
       val cur = queue.removeFirst()
       val curSteps = dist.getValue(cur)
-      if (best != null && curSteps >= best) continue
+      if (curSteps >= best) continue
 
       val subRoomId = schematic[cur.by][cur.bx]
       val exits = exitsForRoom[subRoomId]?.get(cur.side) ?: continue
 
       for ((outSide, stepCost) in exits) {
         val insideCost = if (recursions == 0) {
-          BigInteger.valueOf(stepCost.toLong())
+          stepCost.toLong()
         } else {
           shortestSideToSideSteps(
             entrySide = cur.side,
@@ -146,31 +137,31 @@ class Day12 @Inject constructor(
             cache = cache
           )
         }
-        if (insideCost < BigInteger.ZERO) continue
+        if (insideCost < 0L) continue
 
-        val total = curSteps.add(insideCost)
+        val total = curSteps + insideCost
 
         val reachesTarget = when (exitSide) {
-          Side.EAST  -> cur.bx == roomSize - 1 && outSide == Side.EAST
-          Side.WEST  -> cur.bx == 0 && outSide == Side.WEST
-          Side.NORTH -> cur.by == 0 && outSide == Side.NORTH
-          Side.SOUTH -> cur.by == roomSize - 1 && outSide == Side.SOUTH
+          EAST  -> cur.bx == roomSize - 1 && outSide == EAST
+          WEST  -> cur.bx == 0 && outSide == WEST
+          NORTH -> cur.by == 0 && outSide == NORTH
+          SOUTH -> cur.by == roomSize - 1 && outSide == SOUTH
         }
-        if (reachesTarget && (best == null || total < best)) {
+        if (reachesTarget && total < best) {
           best = total
         }
 
-        val nextSteps = total.add(BigInteger.ONE)
+        val nextSteps = total + 1L
         when (outSide) {
-          Side.EAST  -> relax(cur.bx + 1, cur.by, Side.WEST, cur.pos, nextSteps)
-          Side.WEST  -> relax(cur.bx - 1, cur.by, Side.EAST, cur.pos, nextSteps)
-          Side.NORTH -> relax(cur.bx, cur.by - 1, Side.SOUTH, cur.pos, nextSteps)
-          Side.SOUTH -> relax(cur.bx, cur.by + 1, Side.NORTH, cur.pos, nextSteps)
+          EAST  -> relax(cur.bx + 1, cur.by, WEST, nextSteps)
+          WEST  -> relax(cur.bx - 1, cur.by, EAST, nextSteps)
+          NORTH -> relax(cur.bx, cur.by - 1, SOUTH, nextSteps)
+          SOUTH -> relax(cur.bx, cur.by + 1, NORTH, nextSteps)
         }
       }
     }
 
-    val result = best ?: BigInteger.valueOf(-1L)
+    val result = if (best == Long.MAX_VALUE) -1L else best
     cache[cacheKey] = result
     return result
   }
@@ -192,7 +183,7 @@ class Day12 @Inject constructor(
 
     exitsForRoom[roomId] = mutableMapOf()
 
-    Side.entries.map { startSide ->
+    Side.entries.forEach { startSide ->
       val reachable = reachableSidesWithSteps(mundaneById[roomId]!!, startSide)
       exitsForRoom[roomId]!![startSide] = reachable
     }
@@ -303,133 +294,4 @@ class Day12 @Inject constructor(
     repeat(exp) { result *= base }
     return result
   }
-
-
-  private fun powBigInt(base: Int, exp: Int): BigInteger =
-    BigInteger.valueOf(base.toLong()).pow(exp)
-
-  fun exactBfsSteps(
-    entrySide: Side,
-    exitSide: Side,
-    recursions: Int,
-    roomSize: Int,
-    roomId: Char,
-    schematicsById: Map<Char, Array<CharArray>>,
-    mundaneById: Map<Char, Array<CharArray>>
-  ): Int {
-    require(recursions >= 0) { "recursions must be >= 0, got $recursions" }
-
-    val size = powInt(roomSize, recursions + 2)
-    fun isWalkable(x: Int, y: Int): Boolean =
-      x in 0 until size && y in 0 until size &&
-        recursiveFloorAt(x, y, recursions, roomSize, roomId, schematicsById, mundaneById) == '.'
-
-    fun isExit(x: Int, y: Int): Boolean = when (exitSide) {
-      Side.NORTH -> y == 0
-      Side.SOUTH -> y == size - 1
-      Side.WEST  -> x == 0
-      Side.EAST  -> x == size - 1
-    }
-
-    val queue = ArrayDeque<Triple<Int, Int, Int>>()
-    val visited = HashSet<Long>()
-
-    fun key(x: Int, y: Int): Long =
-      (y.toLong() shl 32) or (x.toLong() and 0xffffffffL)
-
-    fun seed(x: Int, y: Int) {
-      if (isWalkable(x, y)) {
-        val k = key(x, y)
-        if (visited.add(k)) {
-          queue.add(Triple(x, y, 0))
-        }
-      }
-    }
-
-    when (entrySide) {
-      Side.NORTH -> for (x in 0 until size) seed(x, 0)
-      Side.SOUTH -> for (x in 0 until size) seed(x, size - 1)
-      Side.WEST  -> for (y in 0 until size) seed(0, y)
-      Side.EAST  -> for (y in 0 until size) seed(size - 1, y)
-    }
-
-    val dirs = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
-
-    while (queue.isNotEmpty()) {
-      val (x, y, steps) = queue.removeFirst()
-      if (isExit(x, y)) return steps
-
-      for ((dx, dy) in dirs) {
-        val nx = x + dx
-        val ny = y + dy
-        if (isWalkable(nx, ny)) {
-          val k = key(nx, ny)
-          if (visited.add(k)) {
-            queue.add(Triple(nx, ny, steps + 1))
-          }
-        }
-      }
-    }
-
-    return -1
-  }
 }
-/*
-Room "T":
-
-92tt9
-2929t
-TTt2T
-ttt29
-99t9t
-
-##.##
-##..#
-..#..
-#...#
-##.##
- */
-
-/*
-
-
-9 2 t t 9
-2 9 2 9 t
-T T t 2 T
-t t t 2 9
-9 9 t 9 t
-
-
-##.## ##.## ##.## ##.## ##.##
-##..# #...# ##..# ##..# ##..#
-..#.. ..#.. ..#.. ..#.. ..#..
-#...# #...# #...# #...# #...#
-##.## ##.## ##.## ##.## ##.##
-
-##.## ##.## ##.## ##.## ##.##
-#...# ##..# #...# ##..# ##..#
-..#.. ..#.. ..#.. ..#.. ..#..
-#...# #...# #...# #...# #...#
-##.## ##.## ##.## ##.## ##.##
-
-##.## ##.## ##.## ##.## ##.##
-##..# ##..# ##..# #...# ##..#
-..#.. ..#.. ..#.. ..#.. ..#..
-#...# #...# #...# #...# #...#
-##.## ##.## ##.## ##.## ##.##
-
-##.## ##.## ##.## ##.## ##.##
-##..# ##..# ##..# #...# ##..#
-..#.. ..#.. ..#.. ..#.. ..#..
-#...# #...# #...# #...# #...#
-##.## ##.## ##.## ##.## ##.##
-
-##.## ##.## ##.## ##.## ##.##
-##..# ##..# ##..# ##..# ##..#
-..#.. ..#.. ..#.. ..#.. ..#..
-#...# #...# #...# #...# #...#
-##.## ##.## ##.## ##.## ##.##
-
-
-
- */
