@@ -175,48 +175,48 @@ class Day12 @Inject constructor(
   ): Map<Side, Int> {
     val rows = grid.size
     val cols = grid[0].size
-    val midRow = rows / 2
-    val midCol = cols / 2
+    val midX = cols / 2
+    val midY = rows / 2
 
-    fun centerSideOf(r: Int, c: Int): Side? = when {
-      r == 0        && c == midCol -> NORTH
-      r == rows - 1 && c == midCol -> SOUTH
-      c == 0        && r == midRow -> WEST
-      c == cols - 1 && r == midRow -> EAST
+    fun centerSideOf(x: Int, y: Int): Side? = when {
+      y == 0        && x == midX -> NORTH
+      y == rows - 1 && x == midX -> SOUTH
+      x == 0        && y == midY -> WEST
+      x == cols - 1 && y == midY -> EAST
       else -> null
     }
 
     val dist = Array(rows) { IntArray(cols) { -1 } }
     val queue = ArrayDeque<Pair<Int, Int>>()
 
-    val (startR, startC) = when (entrySide) {
-      NORTH -> 0 to midCol
-      SOUTH -> (rows - 1) to midCol
-      WEST  -> midRow to 0
-      EAST  -> midRow to (cols - 1)
+    val (startX, startY) = when (entrySide) {
+      NORTH -> midX to 0
+      SOUTH -> midX to (rows - 1)
+      WEST  -> 0 to midY
+      EAST  -> (cols - 1) to midY
     }
-    dist[startR][startC] = 0
-    queue.addLast(startR to startC)
+    dist[startY][startX] = 0
+    queue.addLast(startX to startY)
 
-    val dirs = arrayOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)
+    val dirs = arrayOf(0 to -1, 0 to 1, -1 to 0, 1 to 0)
     val sideSteps = mutableMapOf<Side, Int>()
 
     bfsQueue@ while (queue.isNotEmpty()) {
-      val (r, c) = queue.removeFirst()
-      val steps = dist[r][c]
+      val (x, y) = queue.removeFirst()
+      val steps = dist[y][x]
 
-      centerSideOf(r, c)?.let { borderSide ->
+      centerSideOf(x, y)?.let { borderSide ->
         if (borderSide != entrySide) {
           sideSteps[borderSide] = minOf(sideSteps[borderSide] ?: Int.MAX_VALUE, steps)
         }
       }
 
-      dirs.forEach { (dr, dc) ->
-        val nr = r + dr
-        val nc = c + dc
-        if (nr in grid.indices && nc in grid[nr].indices && grid[nr][nc] == '.' && dist[nr][nc] == -1) {
-          dist[nr][nc] = steps + 1
-          queue.addLast(nr to nc)
+      dirs.forEach { (dx, dy) ->
+        val nx = x + dx
+        val ny = y + dy
+        if (ny in grid.indices && nx in grid[ny].indices && grid[ny][nx] == '.' && dist[ny][nx] == -1) {
+          dist[ny][nx] = steps + 1
+          queue.addLast(nx to ny)
         }
       }
     }
