@@ -6,6 +6,7 @@ import me.peckb.aoc._2026.calendar.day12.Day12.Side.SOUTH
 import me.peckb.aoc._2026.calendar.day12.Day12.Side.WEST
 import javax.inject.Inject
 import me.peckb.aoc.generators.InputGenerator.InputGeneratorFactory
+import java.math.BigInteger
 
 class Day12 @Inject constructor(
   private val generatorFactory: InputGeneratorFactory,
@@ -56,7 +57,7 @@ class Day12 @Inject constructor(
       fillMaps(schematicsById, mundaneById, exitsForRoom, chunk, roomSize)
     }
 
-    val recursions = 5
+    val recursions = 8
     val startRoomId = 'T'
 
     shortestSideToSideSteps(
@@ -74,7 +75,7 @@ class Day12 @Inject constructor(
     val bx: Int,
     val by: Int,
     val side: Side,
-    val pos: Int
+    val pos: BigInteger
   )
 
   fun shortestSideToSideSteps(
@@ -85,20 +86,21 @@ class Day12 @Inject constructor(
     roomId: Char,
     schematicsById: Map<Char, Array<CharArray>>,
     exitsForRoom: Map<Char, Map<Side, Map<Side, Int>>>,
-    cache: HashMap<StepCacheKey, Int> = HashMap()
-  ): Int {
+    cache: HashMap<StepCacheKey, BigInteger> = HashMap()
+  ): BigInteger {
     val cacheKey = StepCacheKey(roomId, recursions, entrySide, exitSide)
     cache[cacheKey]?.let { return it }
 
     val schematic = schematicsById.getValue(roomId)
-    val subSpan = powInt(roomSize, recursions)
-    val edgeLen = roomSize * subSpan
-    val dist = HashMap<BlockEdgePos, Int>()
+    val subSpan = powBigInt(roomSize, recursions)
+//    val subSpanInt = subSpan.intValueExact()
+    val edgeLen = subSpan.multiply(BigInteger.valueOf(roomSize.toLong()))
+    val dist = HashMap<BlockEdgePos, BigInteger>()
     val queue = ArrayDeque<BlockEdgePos>()
 
-    fun relax(bx: Int, by: Int, side: Side, pos: Int, steps: Int) {
+    fun relax(bx: Int, by: Int, side: Side, pos: BigInteger, steps: BigInteger) {
       if (bx !in 0 until roomSize || by !in 0 until roomSize) return
-      if (pos !in 0 until subSpan) return
+      if (pos < BigInteger.ZERO || pos >= subSpan) return
       val k = BlockEdgePos(bx, by, side, pos)
       val prev = dist[k]
       if (prev == null || steps < prev) {
@@ -107,28 +109,31 @@ class Day12 @Inject constructor(
       }
     }
 
-    // Seed from the center portal along entrySide (or all offsets when edgeLen is small)
-    val centerOffset = edgeLen / 2
+    val two = BigInteger.valueOf(2L)
+    val centerOffset = edgeLen.divide(two)
+    val centerBy = centerOffset.divide(subSpan).intValueExact() // bx/by is 0 until roomSize
+    val centerPos = centerOffset.mod(subSpan)
+
     when (entrySide) {
-      Side.WEST  -> relax(0, centerOffset / subSpan, Side.WEST, centerOffset % subSpan, 0)
-      Side.EAST  -> relax(roomSize - 1, centerOffset / subSpan, Side.EAST, centerOffset % subSpan, 0)
-      Side.NORTH -> relax(centerOffset / subSpan, 0, Side.NORTH, centerOffset % subSpan, 0)
-      Side.SOUTH -> relax(centerOffset / subSpan, roomSize - 1, Side.SOUTH, centerOffset % subSpan, 0)
+      Side.WEST  -> relax(0, centerBy, Side.WEST, centerPos, BigInteger.ZERO)
+      Side.EAST  -> relax(roomSize - 1, centerBy, Side.EAST, centerPos, BigInteger.ZERO)
+      Side.NORTH -> relax(centerBy, 0, Side.NORTH, centerPos, BigInteger.ZERO)
+      Side.SOUTH -> relax(centerBy, roomSize - 1, Side.SOUTH, centerPos, BigInteger.ZERO)
     }
 
-    var best = Int.MAX_VALUE
+    var best: BigInteger? = null
 
     while (queue.isNotEmpty()) {
       val cur = queue.removeFirst()
       val curSteps = dist.getValue(cur)
-      if (curSteps >= best) continue
+      if (best != null && curSteps >= best) continue
 
       val subRoomId = schematic[cur.by][cur.bx]
       val exits = exitsForRoom[subRoomId]?.get(cur.side) ?: continue
 
       for ((outSide, stepCost) in exits) {
         val insideCost = if (recursions == 0) {
-          stepCost
+          BigInteger.valueOf(stepCost.toLong())
         } else {
           shortestSideToSideSteps(
             entrySide = cur.side,
@@ -141,9 +146,9 @@ class Day12 @Inject constructor(
             cache = cache
           )
         }
-        if (insideCost < 0) continue
+        if (insideCost < BigInteger.ZERO) continue
 
-        val total = curSteps + insideCost
+        val total = curSteps.add(insideCost)
 
         val reachesTarget = when (exitSide) {
           Side.EAST  -> cur.bx == roomSize - 1 && outSide == Side.EAST
@@ -151,21 +156,21 @@ class Day12 @Inject constructor(
           Side.NORTH -> cur.by == 0 && outSide == Side.NORTH
           Side.SOUTH -> cur.by == roomSize - 1 && outSide == Side.SOUTH
         }
-        if (reachesTarget && total < best) {
+        if (reachesTarget && (best == null || total < best)) {
           best = total
         }
 
-        // Cross 1 cell into the adjacent schematic cell on the opposite side without looping over subSpan
+        val nextSteps = total.add(BigInteger.ONE)
         when (outSide) {
-          Side.EAST  -> relax(cur.bx + 1, cur.by, Side.WEST, cur.pos, total + 1)
-          Side.WEST  -> relax(cur.bx - 1, cur.by, Side.EAST, cur.pos, total + 1)
-          Side.NORTH -> relax(cur.bx, cur.by - 1, Side.SOUTH, cur.pos, total + 1)
-          Side.SOUTH -> relax(cur.bx, cur.by + 1, Side.NORTH, cur.pos, total + 1)
+          Side.EAST  -> relax(cur.bx + 1, cur.by, Side.WEST, cur.pos, nextSteps)
+          Side.WEST  -> relax(cur.bx - 1, cur.by, Side.EAST, cur.pos, nextSteps)
+          Side.NORTH -> relax(cur.bx, cur.by - 1, Side.SOUTH, cur.pos, nextSteps)
+          Side.SOUTH -> relax(cur.bx, cur.by + 1, Side.NORTH, cur.pos, nextSteps)
         }
       }
     }
 
-    val result = if (best == Int.MAX_VALUE) -1 else best
+    val result = best ?: BigInteger.valueOf(-1L)
     cache[cacheKey] = result
     return result
   }
@@ -300,6 +305,8 @@ class Day12 @Inject constructor(
   }
 
 
+  private fun powBigInt(base: Int, exp: Int): BigInteger =
+    BigInteger.valueOf(base.toLong()).pow(exp)
 
   fun exactBfsSteps(
     entrySide: Side,
