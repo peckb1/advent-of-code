@@ -36,20 +36,17 @@ class Day12 @Inject constructor(
 
   fun partOne(filename: String) = generatorFactory.forFile(filename).read { input ->
     val schematicsById = mutableMapOf<Char, Array<CharArray>>()
-    val exitsForRoom = mutableMapOf<Char, MutableMap<Side, Map<Side, Int>>>()
+    val exitsForRoom = mutableMapOf<Char, Map<Side, Map<Side, Int>>>()
 
     val inputLines = input.toList()
-    val firstRoomStartIndex = 0
     val secondRoomStartIndex = (1..inputLines.lastIndex).first { inputLines[it].startsWith("Room") }
-    val chunks = inputLines.chunked(secondRoomStartIndex - firstRoomStartIndex)
+    val chunks = inputLines.chunked(secondRoomStartIndex)
 
     val lastRoomData = chunks.last()
     val emptyRows = lastRoomData.indices.filter { lastRoomData[it].isEmpty() }
     val roomSize = emptyRows[1] - emptyRows[0] - 1
 
-    chunks.forEach { chunk ->
-      fillMaps(schematicsById, exitsForRoom, chunk, roomSize)
-    }
+    chunks.forEach { fillMaps(schematicsById, exitsForRoom, it, roomSize) }
 
     shortestSideToSideSteps(
       entrySide = WEST,
@@ -86,7 +83,7 @@ class Day12 @Inject constructor(
       val prev = dist[k]
       if (prev == null || steps < prev) {
         dist[k] = steps
-        queue.add(k)
+        queue.addLast(k)
       }
     }
 
@@ -99,15 +96,15 @@ class Day12 @Inject constructor(
 
     var best = Long.MAX_VALUE
 
-    while (queue.isNotEmpty()) {
+    searchQueue@ while (queue.isNotEmpty()) {
       val cur = queue.removeFirst()
       val curSteps = dist.getValue(cur)
-      if (curSteps >= best) continue
+      if (curSteps >= best) continue@searchQueue
 
       val subRoomId = schematic[cur.by][cur.bx]
-      val exits = exitsForRoom[subRoomId]?.get(cur.side) ?: continue
+      val exits = exitsForRoom[subRoomId]?.get(cur.side) ?: continue@searchQueue
 
-      for ((outSide, stepCost) in exits) {
+      eachExit@ for ((outSide, stepCost) in exits) {
         val insideCost = if (recursions == 0) {
           stepCost.toLong()
         } else {
@@ -122,18 +119,18 @@ class Day12 @Inject constructor(
             cache = cache
           )
         }
-        if (insideCost < 0L) continue
+        if (insideCost < 0L) continue@eachExit
 
         val total = curSteps + insideCost
 
         val reachesTarget = when (exitSide) {
           EAST  -> cur.bx == roomSize - 1 && cur.by == mid && outSide == EAST
-          WEST  -> cur.bx == 0 && cur.by == mid && outSide == WEST
-          NORTH -> cur.by == 0 && cur.bx == mid && outSide == NORTH
+          WEST  -> cur.bx == 0            && cur.by == mid && outSide == WEST
+          NORTH -> cur.by == 0            && cur.bx == mid && outSide == NORTH
           SOUTH -> cur.by == roomSize - 1 && cur.bx == mid && outSide == SOUTH
         }
-        if (reachesTarget && total < best) {
-          best = total
+        if (reachesTarget) {
+          best = minOf(best, total)
         }
 
         val nextSteps = total + 1L
@@ -153,22 +150,22 @@ class Day12 @Inject constructor(
 
   private fun fillMaps(
     schematicsById: MutableMap<Char, Array<CharArray>>,
-    exitsForRoom: MutableMap<Char, MutableMap<Side, Map<Side, Int>>>,
+    exitsForRoom: MutableMap<Char, Map<Side, Map<Side, Int>>>,
     chunk: List<String>,
     roomSize: Int
   ) {
     val roomId = chunk[0].split('"')[1][0]
 
     val schematic = chunk.subList(2, 2 + roomSize)
-      .map { it.toCharArray() }.toTypedArray()
+      .map { it.toCharArray() }
+      .toTypedArray()
     val mundane = chunk.subList(2 + roomSize + 1, 2 + roomSize + 1 + roomSize)
-      .map { it.toCharArray() }.toTypedArray()
+      .map { it.toCharArray() }
+      .toTypedArray()
 
     schematicsById[roomId] = schematic
-    exitsForRoom[roomId] = mutableMapOf()
-
-    Side.entries.forEach { startSide ->
-      exitsForRoom.getValue(roomId)[startSide] = reachableSidesWithSteps(mundane, startSide)
+    exitsForRoom[roomId] = Side.entries.associateWith { startSide ->
+      reachableSidesWithSteps(mundane, startSide)
     }
   }
 
@@ -199,30 +196,27 @@ class Day12 @Inject constructor(
       EAST  -> midRow to (cols - 1)
     }
     dist[startR][startC] = 0
-    queue.add(startR to startC)
+    queue.addLast(startR to startC)
 
     val dirs = arrayOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)
     val sideSteps = mutableMapOf<Side, Int>()
 
-    while (queue.isNotEmpty()) {
+    bfsQueue@ while (queue.isNotEmpty()) {
       val (r, c) = queue.removeFirst()
       val steps = dist[r][c]
 
       centerSideOf(r, c)?.let { borderSide ->
         if (borderSide != entrySide) {
-          val currentBest = sideSteps[borderSide]
-          if (currentBest == null || steps < currentBest) {
-            sideSteps[borderSide] = steps
-          }
+          sideSteps[borderSide] = minOf(sideSteps[borderSide] ?: Int.MAX_VALUE, steps)
         }
       }
 
-      for ((dr, dc) in dirs) {
+      dirs.forEach { (dr, dc) ->
         val nr = r + dr
         val nc = c + dc
-        if (nr in 0 until rows && nc in 0 until cols && grid[nr][nc] == '.' && dist[nr][nc] == -1) {
+        if (nr in grid.indices && nc in grid[nr].indices && grid[nr][nc] == '.' && dist[nr][nc] == -1) {
           dist[nr][nc] = steps + 1
-          queue.add(nr to nc)
+          queue.addLast(nr to nc)
         }
       }
     }
