@@ -49,6 +49,12 @@ class Day12 @Inject constructor(
       fillMaps(schematicsById, mundaneById, exitsForRoom, chunk, roomSize)
     }
 
+    // 1. Check recursions = 0 (25 x 25) and recursions = 1 (125 x 125)
+    for (r in 0..1) {
+      val exact = exactBfsSteps(Side.WEST, Side.EAST, r, roomSize, 'T', schematicsById, mundaneById)
+      println("recursions=$r -> exactBFS=$exact")
+    }
+
     val recursions = 8
     val startRoomId = 'T'
 
@@ -59,9 +65,16 @@ class Day12 @Inject constructor(
       roomSize = roomSize,
       roomId = startRoomId,
       schematicsById = schematicsById,
-      mundaneById = mundaneById
+      exitsForRoom = exitsForRoom
     )
   }
+
+  private data class BlockEdgePos(
+    val bx: Int,
+    val by: Int,
+    val side: Side,
+    val pos: Int
+  )
 
   fun shortestSideToSideSteps(
     entrySide: Side,
@@ -70,63 +83,82 @@ class Day12 @Inject constructor(
     roomSize: Int,
     roomId: Char,
     schematicsById: Map<Char, Array<CharArray>>,
-    mundaneById: Map<Char, Array<CharArray>>
+    exitsForRoom: Map<Char, Map<Side, Map<Side, Int>>>
   ): Int {
-    require(recursions >= 0) { "recursions must be >= 0, got $recursions" }
+    val schematic = schematicsById.getValue(roomId)
+    val subSpan = powInt(roomSize, recursions)
+    val edgeLen = roomSize * subSpan
+    val dist = HashMap<BlockEdgePos, Int>()
+    val queue = ArrayDeque<BlockEdgePos>()
 
-    val size = powInt(roomSize, recursions + 2)
-    fun isWalkable(x: Int, y: Int): Boolean =
-      x in 0 until size && y in 0 until size &&
-        recursiveFloorAt(x, y, recursions, roomSize, roomId, schematicsById, mundaneById) == '.'
-
-    fun isExit(x: Int, y: Int): Boolean = when (exitSide) {
-      Side.NORTH -> y == 0
-      Side.SOUTH -> y == size - 1
-      Side.WEST  -> x == 0
-      Side.EAST  -> x == size - 1
-    }
-
-    val queue = ArrayDeque<Triple<Int, Int, Int>>()
-    val visited = HashSet<Long>()
-
-    fun key(x: Int, y: Int): Long =
-      (y.toLong() shl 32) or (x.toLong() and 0xffffffffL)
-
-    fun seed(x: Int, y: Int) {
-      if (isWalkable(x, y)) {
-        val k = key(x, y)
-        if (visited.add(k)) {
-          queue.add(Triple(x, y, 0))
-        }
+    fun relax(bx: Int, by: Int, side: Side, pos: Int, steps: Int) {
+      if (bx !in 0 until roomSize || by !in 0 until roomSize) return
+      if (pos !in 0 until subSpan) return
+      val k = BlockEdgePos(bx, by, side, pos)
+      val prev = dist[k]
+      if (prev == null || steps < prev) {
+        dist[k] = steps
+        queue.add(k)
       }
     }
 
     when (entrySide) {
-      Side.NORTH -> for (x in 0 until size) seed(x, 0)
-      Side.SOUTH -> for (x in 0 until size) seed(x, size - 1)
-      Side.WEST  -> for (y in 0 until size) seed(0, y)
-      Side.EAST  -> for (y in 0 until size) seed(size - 1, y)
+      Side.WEST  -> for (p in 0 until edgeLen) relax(0, p / subSpan, Side.WEST, p % subSpan, 0)
+      Side.EAST  -> for (p in 0 until edgeLen) relax(roomSize - 1, p / subSpan, Side.EAST, p % subSpan, 0)
+      Side.NORTH -> for (p in 0 until edgeLen) relax(p / subSpan, 0, Side.NORTH, p % subSpan, 0)
+      Side.SOUTH -> for (p in 0 until edgeLen) relax(p / subSpan, roomSize - 1, Side.SOUTH, p % subSpan, 0)
     }
 
-    val dirs = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+    var best = Int.MAX_VALUE
 
     while (queue.isNotEmpty()) {
-      val (x, y, steps) = queue.removeFirst()
-      if (isExit(x, y)) return steps
+      val cur = queue.removeFirst()
+      val curSteps = dist.getValue(cur)
+      if (curSteps >= best) continue
 
-      for ((dx, dy) in dirs) {
-        val nx = x + dx
-        val ny = y + dy
-        if (isWalkable(nx, ny)) {
-          val k = key(nx, ny)
-          if (visited.add(k)) {
-            queue.add(Triple(nx, ny, steps + 1))
+      val subRoomId = schematic[cur.by][cur.bx]
+      val exits = exitsForRoom[subRoomId]?.get(cur.side) ?: continue
+
+      for ((outSide, stepCost) in exits) {
+        for (outPos in 0 until subSpan) {
+          val insideCost = if (recursions == 0) {
+            stepCost
+          } else {
+            shortestSideToSideSteps(
+              entrySide = cur.side,
+              exitSide = outSide,
+              recursions = recursions - 1,
+              roomSize = roomSize,
+              roomId = subRoomId,
+              schematicsById = schematicsById,
+              exitsForRoom = exitsForRoom
+            )
+          }
+          if (insideCost < 0) continue
+
+          val total = curSteps + insideCost
+
+          val reachesTarget = when (exitSide) {
+            Side.EAST  -> cur.bx == roomSize - 1 && outSide == Side.EAST
+            Side.WEST  -> cur.bx == 0 && outSide == Side.WEST
+            Side.NORTH -> cur.by == 0 && outSide == Side.NORTH
+            Side.SOUTH -> cur.by == roomSize - 1 && outSide == Side.SOUTH
+          }
+          if (reachesTarget && total < best) {
+            best = total
+          }
+
+          when (outSide) {
+            Side.EAST  -> relax(cur.bx + 1, cur.by, Side.WEST, outPos, total + 1)
+            Side.WEST  -> relax(cur.bx - 1, cur.by, Side.EAST, outPos, total + 1)
+            Side.NORTH -> relax(cur.bx, cur.by - 1, Side.SOUTH, outPos, total + 1)
+            Side.SOUTH -> relax(cur.bx, cur.by + 1, Side.NORTH, outPos, total + 1)
           }
         }
       }
     }
 
-    return -1
+    return if (best == Int.MAX_VALUE) -1 else best
   }
 
   private fun fillMaps(
@@ -256,6 +288,74 @@ class Day12 @Inject constructor(
     var result = 1
     repeat(exp) { result *= base }
     return result
+  }
+
+
+
+  fun exactBfsSteps(
+    entrySide: Side,
+    exitSide: Side,
+    recursions: Int,
+    roomSize: Int,
+    roomId: Char,
+    schematicsById: Map<Char, Array<CharArray>>,
+    mundaneById: Map<Char, Array<CharArray>>
+  ): Int {
+    require(recursions >= 0) { "recursions must be >= 0, got $recursions" }
+
+    val size = powInt(roomSize, recursions + 2)
+    fun isWalkable(x: Int, y: Int): Boolean =
+      x in 0 until size && y in 0 until size &&
+        recursiveFloorAt(x, y, recursions, roomSize, roomId, schematicsById, mundaneById) == '.'
+
+    fun isExit(x: Int, y: Int): Boolean = when (exitSide) {
+      Side.NORTH -> y == 0
+      Side.SOUTH -> y == size - 1
+      Side.WEST  -> x == 0
+      Side.EAST  -> x == size - 1
+    }
+
+    val queue = ArrayDeque<Triple<Int, Int, Int>>()
+    val visited = HashSet<Long>()
+
+    fun key(x: Int, y: Int): Long =
+      (y.toLong() shl 32) or (x.toLong() and 0xffffffffL)
+
+    fun seed(x: Int, y: Int) {
+      if (isWalkable(x, y)) {
+        val k = key(x, y)
+        if (visited.add(k)) {
+          queue.add(Triple(x, y, 0))
+        }
+      }
+    }
+
+    when (entrySide) {
+      Side.NORTH -> for (x in 0 until size) seed(x, 0)
+      Side.SOUTH -> for (x in 0 until size) seed(x, size - 1)
+      Side.WEST  -> for (y in 0 until size) seed(0, y)
+      Side.EAST  -> for (y in 0 until size) seed(size - 1, y)
+    }
+
+    val dirs = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+
+    while (queue.isNotEmpty()) {
+      val (x, y, steps) = queue.removeFirst()
+      if (isExit(x, y)) return steps
+
+      for ((dx, dy) in dirs) {
+        val nx = x + dx
+        val ny = y + dy
+        if (isWalkable(nx, ny)) {
+          val k = key(nx, ny)
+          if (visited.add(k)) {
+            queue.add(Triple(nx, ny, steps + 1))
+          }
+        }
+      }
+    }
+
+    return -1
   }
 }
 /*
