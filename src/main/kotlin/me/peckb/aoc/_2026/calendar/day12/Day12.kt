@@ -6,7 +6,6 @@ import me.peckb.aoc._2026.calendar.day12.Day12.Side.SOUTH
 import me.peckb.aoc._2026.calendar.day12.Day12.Side.WEST
 import javax.inject.Inject
 import me.peckb.aoc.generators.InputGenerator.InputGeneratorFactory
-import java.math.BigInteger
 
 class Day12 @Inject constructor(
   private val generatorFactory: InputGeneratorFactory,
@@ -43,7 +42,6 @@ class Day12 @Inject constructor(
     //  ..#..
     //  #...#
     //  ##.##
-    val mundaneById = mutableMapOf<Char, Array<CharArray>>()
     // Sample Exits for 'T'
     // NORTH -> [EAST -> 4, SOUTH -> 6, WEST -> 8]
     // EAST  -> [SOUTH -> 4, WEST -> 6, NORTH -> 4]
@@ -61,7 +59,7 @@ class Day12 @Inject constructor(
     val roomSize = (emptyRows[1] - emptyRows[0] - 1)
 
     chunks.forEach { chunk ->
-      fillMaps(schematicsById, mundaneById, exitsForRoom, chunk, roomSize)
+      fillMaps(schematicsById, exitsForRoom, chunk, roomSize)
     }
 
     val recursions = 8
@@ -168,7 +166,6 @@ class Day12 @Inject constructor(
 
   private fun fillMaps(
     schematicsById: MutableMap<Char, Array<CharArray>>,
-    mundaneById: MutableMap<Char, Array<CharArray>>,
     exitsForRoom: MutableMap<Char, MutableMap<Side, Map<Side, Int>>>,
     chunk: List<String>,
     roomSize: Int
@@ -176,15 +173,16 @@ class Day12 @Inject constructor(
     val roomId = chunk[0].split('"')[1][0]
 
     val schematic = chunk.subList(2, 2 + roomSize)
+      .map { it.toCharArray() }.toTypedArray()
     val mundane = chunk.subList(2 + roomSize + 1, 2 + roomSize + 1 + roomSize)
+      .map { it.toCharArray() }.toTypedArray()
 
-    schematicsById[roomId] = schematic.map { it.toCharArray() }.toTypedArray()
-    mundaneById[roomId]    = mundane.map { it.toCharArray() }.toTypedArray()
+    schematicsById[roomId] = schematic
 
     exitsForRoom[roomId] = mutableMapOf()
 
     Side.entries.forEach { startSide ->
-      val reachable = reachableSidesWithSteps(mundaneById[roomId]!!, startSide)
+      val reachable = reachableSidesWithSteps(mundane, startSide)
       exitsForRoom[roomId]!![startSide] = reachable
     }
   }
@@ -252,46 +250,5 @@ class Day12 @Inject constructor(
     }
 
     return sideSteps
-  }
-
-  fun recursiveFloorAt(
-    x: Int,
-    y: Int,
-    recursions: Int,
-    roomSize: Int,
-    roomId: Char,
-    schematicsById: Map<Char, Array<CharArray>>,
-    mundaneById: Map<Char, Array<CharArray>>
-  ): Char {
-    require(recursions >= 0) { "recursions must be >= 0, got $recursions" }
-
-    if (recursions == 0) {
-      val schematic = schematicsById.getValue(roomId)
-      val subRoomId = schematic[y / roomSize][x / roomSize]
-      val mundane = mundaneById.getValue(subRoomId)
-      return mundane[y % roomSize][x % roomSize]
-    }
-
-    val blockSize = powInt(roomSize, recursions + 1)
-    val schematic = schematicsById.getValue(roomId)
-    val cellX = x / blockSize
-    val cellY = y / blockSize
-    val nextRoomId = schematic[cellY][cellX]
-
-    return recursiveFloorAt(
-      x = x % blockSize,
-      y = y % blockSize,
-      recursions = recursions - 1,
-      roomSize = roomSize,
-      roomId = nextRoomId,
-      schematicsById = schematicsById,
-      mundaneById = mundaneById
-    )
-  }
-
-  private fun powInt(base: Int, exp: Int): Int {
-    var result = 1
-    repeat(exp) { result *= base }
-    return result
   }
 }
